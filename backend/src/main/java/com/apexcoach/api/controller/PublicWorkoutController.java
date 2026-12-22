@@ -31,7 +31,7 @@ public class PublicWorkoutController {
         int cappedLimit = Math.min(limit, 100);
         PageRequest page = PageRequest.of(0, cappedLimit);
 
-        return workoutSessionRepository.findByUserOrderByStartTimeDesc(user, page)
+        return workoutSessionRepository.findByUserOrderByStartTimeDescIdDesc(user, page)
                 .getContent()
                 .stream()
                 .map(this::toPublicResponse)

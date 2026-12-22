@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import { Text, View } from 'react-native';
 import { BarChart } from 'react-native-gifted-charts';
 import { formatVolume } from '../../utils/formatters';
@@ -10,11 +11,11 @@ export default function VolumeBarChart({ data }: VolumeBarChartProps) {
     const barData = data.map((d) => ({
         value: d.value,
         label: d.label,
-        frontColor: '#FF6000',
+        frontColor: Colors.brand,
         topLabelComponent: () => (
             <Text
                 style={{
-                    color: '#8E8E93',
+                    color: Colors.muted,
                     fontSize: 9,
                     marginBottom: 4,
                     textAlign: 'center',
@@ -37,11 +38,11 @@ export default function VolumeBarChart({ data }: VolumeBarChartProps) {
                 maxValue={Math.ceil((maxValue * 1.15) / 100) * 100}
                 backgroundColor="transparent"
                 yAxisColor="transparent"
-                xAxisColor="rgba(255,255,255,0.1)"
-                yAxisTextStyle={{ color: '#8E8E93', fontSize: 10 }}
-                xAxisLabelTextStyle={{ color: '#8E8E93', fontSize: 9 }}
+                xAxisColor={Colors.muted}
+                yAxisTextStyle={{ color: Colors.muted, fontSize: 10 }}
+                xAxisLabelTextStyle={{ color: Colors.muted, fontSize: 9 }}
                 hideRules={false}
-                rulesColor="rgba(255,255,255,0.05)"
+                rulesColor={Colors.muted}
                 roundedTop
                 isAnimated
                 animationDuration={600}

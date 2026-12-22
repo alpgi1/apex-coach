@@ -35,6 +35,12 @@ public class ExerciseLog {
     @Column(columnDefinition = "text")
     private String notes;
 
+    @Column(columnDefinition = "text")
+    private String planTarget;
+
+    @Column(length=40)
+    private String station;
+
     @OneToMany(mappedBy = "exerciseLog", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("setNumber ASC")
     @Builder.Default

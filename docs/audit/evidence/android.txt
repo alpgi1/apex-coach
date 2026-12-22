@@ -1,0 +1,17 @@
+Android 11 (API 30) x86_64 · headless Android Emulator · software CPU, no KVM
+Android Bundled 245718ms node_modules/expo-router/entry.js (2160 modules)
+Metro output is JavaScript for Android, not an installed release APK.
+
+Selected system boot and watchdog events from adb logcat. The Android operating system restarted before the app could open.
+
+12-22 13:42:25.923   582   582 I boot_progress_system_run: 761171
+12-22 13:50:26.463   582   658 I watchdog: Blocked in handler on main thread (main)
+12-22 13:50:33.110   582   582 I boot_progress_ams_ready: 1248271
+12-22 13:51:33.017   582   658 W Watchdog: *** WATCHDOG KILLING SYSTEM PROCESS: Blocked in handler on main thread (main)
+12-22 13:51:37.915   582   658 W Watchdog: *** GOODBYE!
+12-22 13:53:33.201  1308  1308 I boot_progress_system_run: 1428450
+12-22 13:56:15.152  1308  1308 I boot_progress_ams_ready: 1590399
+12-22 13:57:01.534  1308  1333 I watchdog: Blocked in handler on main thread (main)
+12-22 13:58:18.548  1308  1333 W Watchdog: *** WATCHDOG KILLING SYSTEM PROCESS: Blocked in handler on main thread (main)
+12-22 13:58:19.302  1308  1333 W Watchdog: *** GOODBYE!
+12-22 13:59:45.467  2080  2080 I boot_progress_system_run: 1800715

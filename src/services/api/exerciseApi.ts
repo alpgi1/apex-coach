@@ -1,143 +1,176 @@
+import { apiRequest } from './client';
 import db from '../storage/database';
+import { canonicalId, DEFAULT_EXERCISES, ExerciseSeed, oldIds } from '../storage/defaultExercises';
+import {
+    enqueue,
+    blocked,
+    mapping,
+    remember,
+    versionString,
+    captureConflict,
+    isOlder,
+} from '../storage/outbox';
+import type { ExerciseMetadata } from '../../types/exercise.types';
+import { guideFor, contentVersion } from '../storage/instructionsMigration';
 
-interface BackendExercise {
-    id: string;
-    name: string;
-    primaryMuscleGroup: string;
-    primaryMuscles: string[];
-    secondaryMuscles?: string[];
-    equipment: string;
-    category: string;
-    idealRepsMin: number;
-    idealRepsMax: number;
-    isBilateral: boolean;
-    gifUrl?: string;
+export const catalogVersion = '15.' + contentVersion;
+const shipped = new Map(DEFAULT_EXERCISES.map((e) => [e.id, e]));
+type CatalogEntry = ExerciseSeed & Partial<ExerciseMetadata> & { revision?: number };
+function countOrphanedReferences() {
+    // Inspect before inserting defaults. No guessing by name and no deletion of unknown rows.
+    const totals = Object.fromEntries(
+        ['exercise_logs', 'template_exercises', 'personal_records'].map((table) => [
+            table,
+            db.getFirstSync<{ n: number }>(
+                `SELECT COUNT(*) n FROM ${table} r LEFT JOIN exercises e ON e.id=r.exerciseId WHERE e.id IS NULL`,
+            )?.n ?? 0,
+        ]),
+    );
+    db.runSync(
+        'INSERT OR IGNORE INTO app_meta VALUES(?,?)',
+        'catalog-orphans-' + catalogVersion,
+        JSON.stringify(totals),
+    );
+}
+export function applyCatalog(items: CatalogEntry[], migrate = false, inTransaction = false) {
+    const now = new Date().toISOString();
+    const apply = () => {
+        if (migrate) countOrphanedReferences();
+        const statement = db.prepareSync(`INSERT INTO exercises
+            (id,name,primaryMuscleGroup,primaryMuscles,secondaryMuscles,equipment,category,idealRepsMin,
+            idealRepsMax,isBilateral,instructions,createdAt,updatedAt,isCustom,measurement,loadPattern,archived)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET
+            name=excluded.name,primaryMuscleGroup=excluded.primaryMuscleGroup,primaryMuscles=excluded.primaryMuscles,
+            secondaryMuscles=excluded.secondaryMuscles,equipment=excluded.equipment,category=excluded.category,
+            idealRepsMin=excluded.idealRepsMin,idealRepsMax=excluded.idealRepsMax,isBilateral=excluded.isBilateral,
+            instructions=excluded.instructions,gifUrl=NULL,videoUrl=NULL,measurement=excluded.measurement,
+            loadPattern=excluded.loadPattern,archived=CASE WHEN ?=1 THEN excluded.archived ELSE exercises.archived END,updatedAt=excluded.updatedAt
+            WHERE exercises.isCustom=excluded.isCustom`);
+        try {
+            for (const e of items) {
+                if (!e.id || !e.name || canonicalId(e.id) !== e.id) continue;
+                const original = shipped.get(e.id);
+                if (e.isCustom) {
+                    if (original || captureConflict('exercise', e.id, e) || blocked('exercise', e.id, e.id))
+                        continue;
+                    if (!inTransaction && isOlder(mapping('exercise', e.id)?.modified, e)) continue;
+                }
+                // Keep bundled metrics and guides together even if an older server responds.
+                if (original && (original.name !== e.name || original.equipment !== e.equipment)) {
+                    if (e.archived === true)
+                        db.runSync('UPDATE exercises SET archived=1 WHERE id=? AND isCustom=0', e.id);
+                    continue;
+                }
+                statement.executeSync([
+                    e.id,
+                    e.name,
+                    e.primaryMuscleGroup,
+                    JSON.stringify(e.primaryMuscles ?? []),
+                    JSON.stringify(e.secondaryMuscles ?? []),
+                    e.equipment,
+                    e.category,
+                    e.idealRepsMin,
+                    e.idealRepsMax,
+                    e.isBilateral ? 1 : 0,
+                    e.isCustom ? (e.instructions ?? null) : (guideFor(e)?.text ?? null),
+                    e.createdAt ?? now,
+                    e.updatedAt ?? now,
+                    e.isCustom ? 1 : 0,
+                    original?.measurement ??
+                        e.measurement ??
+                        (e.equipment === 'BODYWEIGHT' ? 'body' : 'strength'),
+                    original?.loadPattern ?? e.loadPattern ?? 'standard',
+                    e.archived ? 1 : 0,
+                    typeof e.archived === 'boolean' ? 1 : 0,
+                ]);
+                if (e.isCustom) remember('exercise', e.id, e.id, versionString(e));
+            }
+        } finally {
+            statement.finalizeSync();
+        }
+
+        // No removal by absence. Relink only the known versioned aliases.
+        if (!migrate) return;
+        for (const [old, id] of Object.entries(oldIds)) {
+            if (!db.getFirstSync('SELECT id FROM exercises WHERE id=? AND isCustom=0', old)) continue;
+            for (const table of ['exercise_logs', 'template_exercises'])
+                db.runSync(`UPDATE ${table} SET exerciseId=? WHERE exerciseId=?`, id, old);
+            db.runSync('UPDATE OR IGNORE personal_records SET exerciseId=? WHERE exerciseId=?', id, old);
+            db.runSync(
+                'UPDATE exercises SET favorite=1 WHERE id=? AND EXISTS (SELECT 1 FROM exercises WHERE id=? AND favorite=1)',
+                id,
+                old,
+            );
+        }
+        db.runSync("INSERT OR REPLACE INTO app_meta VALUES('catalog', ?)", catalogVersion);
+    };
+    if (inTransaction) apply();
+    else db.withTransactionSync(apply);
 }
 
-interface BackendExercisesResponse {
-    data: BackendExercise[];
+export async function syncExercisesFromBackend() {
+    const handle = db;
+    const { data } = await apiRequest<{ data: (ExerciseSeed & { isCustom?: boolean })[] }>(
+        'GET',
+        '/api/v1/exercises',
+    );
+    if (handle === db && Array.isArray(data)) applyCatalog(data);
 }
 
-/**
- * Fetches exercises from backend and updates local SQLite exercise IDs to match.
- * Matching is done by exercise name (case-insensitive).
- * Safe to call multiple times — idempotent.
- */
-export const syncExercisesFromBackend = async (token: string): Promise<void> => {
-    const apiUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
-    if (!apiUrl) return;
-
-    let backendExercises: BackendExercise[];
-    try {
-        const res = await fetch(`${apiUrl}/api/v1/exercises`, {
-            headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!res.ok) return;
-        const json: BackendExercisesResponse = await res.json();
-        backendExercises = json.data ?? [];
-    } catch {
-        // Offline or server down — skip silently
+type Feedback = { id: string; reason: 'guide' | 'measurement' | 'media' | 'missing'; version: number };
+export function flagContent(id: string, reason: Feedback['reason']) {
+    if (!db.getFirstSync('SELECT 1 FROM exercises WHERE id=? AND isCustom=0', id))
+        throw Error('Katalog kaydı gerekli.');
+    db.withTransactionSync(() => {
+        db.runSync('INSERT OR REPLACE INTO app_meta VALUES(?,?)', flagKey(id), reason);
+        enqueue('exercise', 'update', 'feedback-' + id, { id, reason, version: contentVersion });
+    });
+}
+const flagKey = (id: string) => 'feedback-' + contentVersion + '-' + id;
+export const isFlagged = (id: string) => !!db.getFirstSync('SELECT 1 FROM app_meta WHERE key=?', flagKey(id));
+export async function putCustomExercise(
+    body: ExerciseMetadata | Feedback,
+    baseRevision?: number,
+    operationId?: string,
+) {
+    const path = '/api/v1/exercises/' + encodeURIComponent(body.id);
+    if ('reason' in body) {
+        await apiRequest('PUT', path + '/feedback', { version: body.version, reason: body.reason });
         return;
     }
-
-    if (backendExercises.length === 0) return;
-
-    // Build name → backendId lookup
-    const nameToBackendId = new Map<string, string>();
-    const nameToBackendExercise = new Map<string, BackendExercise>();
-    for (const ex of backendExercises) {
-        const key = ex.name.toLowerCase().trim();
-        nameToBackendId.set(key, ex.id);
-        nameToBackendExercise.set(key, ex);
-    }
-
-    // Fetch local exercises
-    const localExercises = await db.getAllAsync<{ id: string; name: string }>(
-        `SELECT id, name FROM exercises`
-    );
-
-    // Disable FK constraints for batch ID updates
-    db.execSync('PRAGMA foreign_keys = OFF;');
-
-    try {
-        for (const local of localExercises) {
-            const key = local.name.toLowerCase().trim();
-            const backendId = nameToBackendId.get(key);
-
-            if (!backendId || backendId === local.id) continue;
-
-            const existing = await db.getFirstAsync<{ id: string }>(
-                `SELECT id FROM exercises WHERE id = ?`, [backendId]
-            );
-
-            if (existing) {
-                // backendId already in DB (leftover duplicate) — migrate FKs and delete the stale local row
-                await db.runAsync(`UPDATE exercise_logs SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`UPDATE template_exercises SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`UPDATE personal_records SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`DELETE FROM exercises WHERE id = ?`, [local.id]);
-            } else {
-                // Normal case: rename local ID to backend ID
-                await db.runAsync(`UPDATE exercise_logs SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`UPDATE template_exercises SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`UPDATE personal_records SET exerciseId = ? WHERE exerciseId = ?`, [backendId, local.id]);
-                await db.runAsync(`UPDATE exercises SET id = ? WHERE id = ?`, [backendId, local.id]);
-            }
-        }
-
-        // Insert backend exercises that don't exist locally
-        const localNames = new Set(localExercises.map(e => e.name.toLowerCase().trim()));
-        const now = new Date().toISOString();
-        for (const ex of backendExercises) {
-            if (localNames.has(ex.name.toLowerCase().trim())) continue;
-            await db.runAsync(
-                `INSERT OR IGNORE INTO exercises
-                 (id, name, primaryMuscleGroup, primaryMuscles, secondaryMuscles,
-                  equipment, category, idealRepsMin, idealRepsMax, isBilateral,
-                  instructions, videoUrl, gifUrl, createdAt, updatedAt, isCustom)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, 0)`,
-                [
-                    ex.id,
-                    ex.name,
-                    ex.primaryMuscleGroup,
-                    JSON.stringify(ex.primaryMuscles ?? []),
-                    ex.secondaryMuscles ? JSON.stringify(ex.secondaryMuscles) : null,
-                    ex.equipment,
-                    ex.category,
-                    ex.idealRepsMin,
-                    ex.idealRepsMax,
-                    ex.isBilateral ? 1 : 0,
-                    ex.gifUrl ?? null,
-                    now,
-                    now,
-                ]
-            );
-        }
-
-        // Update gifUrl for existing exercises from backend data
-        for (const ex of backendExercises) {
-            if (!ex.gifUrl) continue;
-            await db.runAsync(
-                `UPDATE exercises SET gifUrl = ? WHERE id = ? AND (gifUrl IS NULL OR gifUrl != ?)`,
-                [ex.gifUrl, ex.id, ex.gifUrl]
-            );
-        }
-
-        // Remove non-custom local exercises that no longer exist in the backend
-        const backendIds = new Set(backendExercises.map(e => e.id));
-        const allLocal = await db.getAllAsync<{ id: string; isCustom: number }>(
-            `SELECT id, isCustom FROM exercises`
-        );
-        for (const local of allLocal) {
-            if (local.isCustom === 1) continue;          // Never delete user-created
-            if (backendIds.has(local.id)) continue;      // Still in backend → keep
-            try {
-                await db.runAsync(`DELETE FROM exercises WHERE id = ?`, [local.id]);
-            } catch {
-                // FK constraint — exercise has workout history, leave it
-            }
-        }
-    } finally {
-        db.execSync('PRAGMA foreign_keys = ON;');
-    }
-};
+    const {
+        name,
+        primaryMuscleGroup,
+        primaryMuscles,
+        secondaryMuscles,
+        equipment,
+        category,
+        idealRepsMin,
+        idealRepsMax,
+        isBilateral,
+        instructions,
+        archived,
+        measurement,
+        loadPattern,
+    } = body;
+    const result = await apiRequest<{ data: CatalogEntry }>('PUT', path, {
+        baseRevision,
+        operationId,
+        name,
+        primaryMuscleGroup,
+        primaryMuscles,
+        secondaryMuscles,
+        equipment,
+        category,
+        idealRepsMin,
+        idealRepsMax,
+        isBilateral,
+        instructions,
+        archived,
+        measurement,
+        loadPattern,
+    });
+    if (result?.data?.id !== body.id) throw Error('Hareket kimliği doğrulanamadı.');
+    return result.data;
+}

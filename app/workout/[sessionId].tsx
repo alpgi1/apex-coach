@@ -1,13 +1,18 @@
+import { progressLabel } from '../../src/services/analytics/computeAnalytics';
+import {
+    targetSummary,
+    activityMetrics,
+    activitySummary,
+    measurementSummary,
+    clock,
+} from '../../src/utils/setEntry';
+import { useUserStore } from '../../src/store/userStore';
+import { exerciseCover } from '../../src/constants/photos';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
-} from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getExerciseById } from '../../src/services/storage/exerciseStorage';
@@ -29,9 +34,9 @@ interface StatBoxProps {
 function StatBox({ icon, label, value }: StatBoxProps) {
     return (
         <View className="flex-1 items-center">
-            <Ionicons name={icon} size={18} color="#FF6000" />
-            <Text className="text-white text-lg font-bold mt-1">{value}</Text>
-            <Text className="text-[#8E8E93] text-xs mt-0.5">{label}</Text>
+            <Ionicons name={icon} size={18} color={Colors.brand} />
+            <Text className="text-ink text-lg font-bold mt-1">{value}</Text>
+            <Text className="text-muted text-xs mt-0.5">{label}</Text>
         </View>
     );
 }
@@ -39,14 +44,13 @@ function StatBox({ icon, label, value }: StatBoxProps) {
 /* ──────────────────────── main screen ─────────────────────────── */
 
 export default function SessionDetailScreen() {
-    const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+    const unit = useUserStore((s) => s.weightUnit);
+    const { sessionId, setId } = useLocalSearchParams<{ sessionId: string; setId?: string }>();
     const router = useRouter();
 
     const [session, setSession] = useState<WorkoutSession | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(true);
-    const [exerciseNames, setExerciseNames] = useState<Record<string, string>>(
-        {}
-    );
+    const [exerciseNames, setExerciseNames] = useState<Record<string, string>>({});
 
     /* ── load session + exercise names ───────────────────────── */
     useEffect(() => {
@@ -63,7 +67,7 @@ export default function SessionDetailScreen() {
 
                 if (data) {
                     const uniqueIds = [
-                        ...new Set(data.logs.map((l) => l.exerciseId)),
+                        ...new Set([...data.logs, ...(data.skipped ?? [])].map((l) => l.exerciseId)),
                     ];
                     const resolved = await Promise.all(
                         uniqueIds.map(async (id) => {
@@ -73,7 +77,7 @@ export default function SessionDetailScreen() {
                             } catch {
                                 return [id, id] as const;
                             }
-                        })
+                        }),
                     );
                     if (!cancelled) {
                         setExerciseNames(Object.fromEntries(resolved));
@@ -95,11 +99,9 @@ export default function SessionDetailScreen() {
     /* ═══════════════════ LOADING STATE ═══════════════════════ */
     if (isLoading) {
         return (
-            <SafeAreaView className="flex-1 bg-[#1A1A1A] justify-center items-center">
-                <ActivityIndicator size="large" color="#FF6000" />
-                <Text className="text-[#8E8E93] text-sm mt-3">
-                    Loading session...
-                </Text>
+            <SafeAreaView className="flex-1 bg-surface justify-center items-center">
+                <ActivityIndicator size="large" color={Colors.brand} />
+                <Text className="text-muted text-sm mt-3">Antrenman yükleniyor…</Text>
             </SafeAreaView>
         );
     }
@@ -107,16 +109,14 @@ export default function SessionDetailScreen() {
     /* ═══════════════════ NOT FOUND STATE ═════════════════════ */
     if (!session) {
         return (
-            <SafeAreaView className="flex-1 bg-[#1A1A1A] justify-center items-center px-6">
-                <Ionicons name="alert-circle-outline" size={64} color="#3A3A3C" />
-                <Text className="text-white text-xl font-bold mt-4 text-center">
-                    Session not found
-                </Text>
+            <SafeAreaView className="flex-1 bg-surface justify-center items-center px-6">
+                <Ionicons name="alert-circle-outline" size={64} color={Colors.muted} />
+                <Text className="text-ink text-xl font-bold mt-4 text-center">Antrenman bulunamadı</Text>
                 <Pressable
                     onPress={() => router.back()}
-                    className="mt-6 bg-[#FF6000] rounded-full px-8 py-3 active:opacity-80"
+                    className="mt-6 bg-brand rounded-full px-8 py-3 active:opacity-80"
                 >
-                    <Text className="text-white font-bold text-base">Go Back</Text>
+                    <Text className="text-white font-bold text-base">Geri dön</Text>
                 </Pressable>
             </SafeAreaView>
         );
@@ -124,20 +124,17 @@ export default function SessionDetailScreen() {
 
     /* ═══════════════════ SESSION DETAIL ══════════════════════ */
     return (
-        <SafeAreaView className="flex-1 bg-[#1A1A1A]">
+        <SafeAreaView className="flex-1 bg-surface">
             {/* ── SECTION 1 — HEADER ────────────────────────── */}
             <View className="flex-row items-center justify-between px-4 py-3">
                 <Pressable
                     onPress={() => router.back()}
-                    className="w-10 h-10 items-center justify-center rounded-full bg-[#242424] active:opacity-70"
+                    className="w-10 h-10 items-center justify-center rounded-full bg-soft active:opacity-70"
                 >
-                    <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+                    <Ionicons name="chevron-back" size={22} color={Colors.ink} />
                 </Pressable>
 
-                <Text
-                    className="text-white text-lg font-bold flex-1 text-center mx-3"
-                    numberOfLines={1}
-                >
+                <Text className="text-ink text-lg font-bold flex-1 text-center mx-3" numberOfLines={1}>
                     {session.name}
                 </Text>
 
@@ -151,27 +148,29 @@ export default function SessionDetailScreen() {
                 showsVerticalScrollIndicator={false}
             >
                 {/* ── SECTION 2 — SESSION STATS CARD ────────── */}
-                <View className="bg-[#242424] rounded-2xl p-5 mb-4">
+                <View className="bg-soft rounded-2xl p-5 mb-4">
                     {/* Date + duration row */}
                     <View className="flex-row items-center justify-between mb-4">
                         <View className="flex-row items-center gap-1.5">
-                            <Ionicons
-                                name="calendar-outline"
-                                size={14}
-                                color="#8E8E93"
-                            />
-                            <Text className="text-[#8E8E93] text-sm">
-                                {formatDateLong(session.startTime)}
-                            </Text>
+                            <Ionicons name="calendar-outline" size={14} color={Colors.muted} />
+                            <Text className="text-muted text-sm">{formatDateLong(session.startTime)}</Text>
                         </View>
                         <View className="flex-row items-center gap-1.5">
-                            <Ionicons
-                                name="time-outline"
-                                size={14}
-                                color="#8E8E93"
-                            />
-                            <Text className="text-[#8E8E93] text-sm">
-                                {formatDuration(session.startTime, session.endTime)}
+                            <Ionicons name="time-outline" size={14} color={Colors.muted} />
+                            <Text className="text-muted text-sm">
+                                {clock(
+                                    Math.round(
+                                        activityMetrics(
+                                            session,
+                                            Math.max(
+                                                0,
+                                                Date.parse(session.endTime ?? session.startTime) -
+                                                    Date.parse(session.startTime),
+                                            ) / 1000,
+                                            unit,
+                                        ).duration,
+                                    ),
+                                )}
                             </Text>
                         </View>
                     </View>
@@ -180,53 +179,58 @@ export default function SessionDetailScreen() {
                     <View className="flex-row">
                         <StatBox
                             icon="barbell-outline"
-                            label="Total Volume"
-                            value={`${formatVolume(session.volumeKg)} kg`}
+                            label="Çalışma"
+                            value={activitySummary(session, unit)}
                         />
-                        <View className="w-px bg-[#3A3A3C]" />
+                        <View className="w-px bg-line" />
                         <StatBox
                             icon="speedometer-outline"
-                            label="Avg RPE"
-                            value={
-                                session.averageRPE !== null
-                                    ? String(session.averageRPE)
-                                    : '-'
-                            }
+                            label="Ort. RPE"
+                            value={session.averageRPE !== null ? String(session.averageRPE) : '-'}
                         />
-                        <View className="w-px bg-[#3A3A3C]" />
+                        <View className="w-px bg-line" />
                         <StatBox
                             icon="layers-outline"
-                            label="Total Sets"
+                            label="Toplam set"
                             value={String(countTotalSets(session))}
                         />
                     </View>
                 </View>
 
                 {/* ── SECTION 3 — EXERCISE LIST ─────────────── */}
-                {session.logs.map((log) => (
-                    <View
-                        key={log.id}
-                        className="bg-[#242424] rounded-2xl p-4 mb-3"
-                    >
-                        {/* Exercise name */}
-                        <Text className="text-[#FF6000] font-bold text-base mb-3">
-                            {exerciseNames[log.exerciseId] ?? log.exerciseId}
+                {progressLabel([session]) ? (
+                    <Text className="text-brand mb-2">{progressLabel([session])}</Text>
+                ) : null}
+                {session.skipped?.map((t, i) => (
+                    <View key={t.id ?? i} className="rounded-xl bg-surface p-3 mb-2">
+                        <Text className="text-ink">
+                            {exerciseNames[t.exerciseId] ?? 'Arşivlenmiş hareket'} · {t.targetSets} set atlandı
                         </Text>
+                        <Text className="text-muted mt-1">{t.skipReason || 'Neden girilmedi'}</Text>
+                    </View>
+                ))}
+                {session.logs.map((log) => (
+                    <View key={log.id} className="bg-soft rounded-2xl p-4 mb-3">
+                        {/* Exercise name */}
+                        <View className="flex-row items-center mb-3 gap-3">
+                            <Image
+                                source={exerciseCover(exerciseNames[log.exerciseId] ?? '')}
+                                style={{ width: 50, height: 50, borderRadius: 14 }}
+                            />
+                            <Text className="text-ink font-outfit-semibold text-base flex-1">
+                                {exerciseNames[log.exerciseId] ?? 'Hareket'}
+                            </Text>
+                        </View>
 
+                        {log.station ? <Text className="text-muted text-sm mb-2">{log.station}</Text> : null}
+                        {log.target && (
+                            <Text className="text-muted text-xs mb-2">{targetSummary(log, unit)}</Text>
+                        )}
                         {/* Set table header */}
                         <View className="flex-row mb-1.5 px-1">
-                            <Text className="text-[#8E8E93] text-xs font-semibold w-10">
-                                SET
-                            </Text>
-                            <Text className="text-[#8E8E93] text-xs font-semibold flex-1 text-center">
-                                WEIGHT
-                            </Text>
-                            <Text className="text-[#8E8E93] text-xs font-semibold flex-1 text-center">
-                                REPS
-                            </Text>
-                            <Text className="text-[#8E8E93] text-xs font-semibold flex-1 text-center">
-                                RPE
-                            </Text>
+                            <Text className="text-muted text-xs font-semibold w-10">SET</Text>
+                            <Text className="text-muted text-xs font-semibold flex-1 text-center">ÖLÇÜM</Text>
+                            <Text className="text-muted text-xs font-semibold w-12 text-center">RPE</Text>
                         </View>
 
                         {/* Set rows */}
@@ -235,23 +239,22 @@ export default function SessionDetailScreen() {
                             return (
                                 <View
                                     key={s.id}
-                                    className={`flex-row items-center py-2 px-1 ${isHot
-                                            ? 'bg-red-500/10 rounded-lg'
-                                            : ''
-                                        }`}
+                                    style={
+                                        s.id === setId
+                                            ? { borderWidth: 1, borderColor: Colors.brand, borderRadius: 8 }
+                                            : undefined
+                                    }
+                                    className={`flex-row items-center py-2 px-1 ${
+                                        isHot ? 'bg-red-500/10 rounded-lg' : ''
+                                    }`}
                                 >
-                                    <Text className="text-[#8E8E93] w-10 text-sm">
-                                        {s.setNumber}
-                                    </Text>
-                                    <Text className="text-white flex-1 text-center text-sm">
-                                        {s.weightKg} kg
-                                    </Text>
-                                    <Text className="text-white flex-1 text-center text-sm">
-                                        {s.reps}
+                                    <Text className="text-muted w-10 text-sm">{s.setNumber}</Text>
+                                    <Text className="text-ink flex-1 text-center text-sm">
+                                        {measurementSummary(s, unit)}
                                     </Text>
                                     <Text
-                                        className={`flex-1 text-center text-sm font-semibold ${getRpeTextClass(
-                                            s.rpe
+                                        className={`w-12 text-center text-sm font-semibold ${getRpeTextClass(
+                                            s.rpe,
                                         )}`}
                                     >
                                         {s.rpe ?? '-'}
@@ -262,16 +265,14 @@ export default function SessionDetailScreen() {
 
                         {/* Notes if any */}
                         {log.notes && (
-                            <View className="mt-3 pt-2 border-t border-[#3A3A3C] flex-row items-start gap-2">
+                            <View className="mt-3 pt-2 border-t border-line flex-row items-start gap-2">
                                 <Ionicons
                                     name="document-text-outline"
                                     size={14}
-                                    color="#8E8E93"
+                                    color={Colors.muted}
                                     style={{ marginTop: 2 }}
                                 />
-                                <Text className="text-[#8E8E93] text-sm flex-1">
-                                    {log.notes}
-                                </Text>
+                                <Text className="text-muted text-sm flex-1">{log.notes}</Text>
                             </View>
                         )}
                     </View>

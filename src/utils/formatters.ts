@@ -3,9 +3,7 @@
 ───────────────────────────────────────────────────────────── */
 
 export const isSameDay = (a: Date, b: Date): boolean =>
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate();
+    a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 export const isToday = (d: Date): boolean => isSameDay(d, new Date());
 
@@ -15,15 +13,15 @@ export const daysAgo = (isoDate: string): number =>
 
 /** "Mar 22" — compact, no weekday */
 export const formatDateShort = (iso: string): string =>
-    new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    new Date(iso).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
 
 /** "Mar 22, 2026" — medium, with year */
 export const formatDateMedium = (iso: string): string =>
-    new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    new Date(iso).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** "Mon, Mar 22" */
 export const formatDate = (iso: string): string =>
-    new Date(iso).toLocaleDateString('en-US', {
+    new Date(iso).toLocaleDateString('tr-TR', {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
@@ -31,7 +29,7 @@ export const formatDate = (iso: string): string =>
 
 /** "Sunday, March 22, 2026" — for detail screens */
 export const formatDateLong = (iso: string): string =>
-    new Date(iso).toLocaleDateString('en-US', {
+    new Date(iso).toLocaleDateString('tr-TR', {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
@@ -45,9 +43,11 @@ export const formatDateLong = (iso: string): string =>
 /** "45m" or "1h 30m". Returns "--" if end is null. */
 export const formatDuration = (start: string, end: string | null): string => {
     if (!end) return '--';
-    const mins = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 60000);
-    if (mins < 60) return `${mins}m`;
-    return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+    const elapsed = Math.max(0, Date.parse(end) - Date.parse(start));
+    if (elapsed < 60000) return `${Math.round(elapsed / 1000)} sn`;
+    const mins = Math.round(elapsed / 60000);
+    if (mins < 60) return `${mins} dk`;
+    return `${Math.floor(mins / 60)} sa ${mins % 60} dk`;
 };
 
 /** "05:30" countdown/timer display. */
@@ -71,37 +71,37 @@ export const formatVolume = (kg: number): string =>
 
 /** Returns a hex color for a given RPE value (for StyleSheet usage). */
 export const getRpeHexColor = (rpe: number): string => {
-    if (rpe <= 7) return '#4ade80';
-    if (rpe <= 8.5) return '#facc15';
-    return '#f87171';
+    if (rpe <= 7) return '#08785E';
+    if (rpe <= 8.5) return '#945400';
+    return '#C73541';
 };
 
 /** Returns a NativeWind text className for a given RPE value. */
 export const getRpeTextClass = (rpe: number | undefined): string => {
-    if (rpe === undefined) return 'text-[#8E8E93]';
-    if (rpe <= 7) return 'text-green-400';
-    if (rpe <= 8.5) return 'text-yellow-400';
-    return 'text-red-400';
+    if (rpe === undefined) return 'text-muted';
+    if (rpe <= 7) return 'text-green-800';
+    if (rpe <= 8.5) return 'text-yellow-800';
+    return 'text-red-800';
 };
 
 /** Returns NativeWind bg+text classNames for RPE badge display. */
 export const getRpeBadgeClass = (rpe: number | null): string => {
-    if (rpe === null) return 'bg-white/10 text-[#8E8E93]';
-    if (rpe <= 7) return 'bg-green-500/20 text-green-500';
-    if (rpe <= 8.5) return 'bg-yellow-500/20 text-yellow-500';
-    return 'bg-red-500/20 text-red-500';
+    if (rpe === null) return 'bg-soft text-muted';
+    if (rpe <= 7) return 'bg-green-500/20 text-green-800';
+    if (rpe <= 8.5) return 'bg-yellow-500/20 text-yellow-800';
+    return 'bg-red-500/20 text-red-800';
 };
 
 /** Human-readable RPE label. */
 export const getRpeLabel = (rpe: number): string => {
-    if (rpe === 10) return 'Max effort — 0 RIR';
-    if (rpe === 9.5) return 'Could maybe add weight';
-    if (rpe === 9) return '1 rep in reserve';
-    if (rpe === 8.5) return '1–2 reps in reserve';
-    if (rpe === 8) return '2 reps in reserve';
-    if (rpe === 7.5) return '2–3 reps in reserve';
-    if (rpe === 7) return '3 reps in reserve';
-    if (rpe === 6.5) return '3–4 reps in reserve';
-    if (rpe === 6) return '4 reps in reserve';
-    return 'Warm-up territory';
+    if (rpe === 10) return 'En yüksek efor';
+    if (rpe === 9.5) return 'Sınıra çok yakın';
+    if (rpe === 9) return '1 tekrar daha';
+    if (rpe === 8.5) return '1–2 tekrar daha';
+    if (rpe === 8) return '2 tekrar daha';
+    if (rpe === 7.5) return '2–3 tekrar daha';
+    if (rpe === 7) return '3 tekrar daha';
+    if (rpe === 6.5) return '3–4 tekrar daha';
+    if (rpe === 6) return '4 tekrar daha';
+    return 'Isınma';
 };

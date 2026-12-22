@@ -21,9 +21,17 @@ import java.util.UUID;
 @Builder
 public class WorkoutTemplate {
 
+    @Version
+    private long revision;
+
+    @Column(name = "last_operation")
+    private UUID lastOperation;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    private UUID clientId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)

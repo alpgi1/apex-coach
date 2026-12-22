@@ -24,7 +24,12 @@ public record ExerciseResponse(
         String videoUrl,
         String gifUrl,
         boolean isCustom,
-        Instant createdAt
+        Instant createdAt,
+        Instant updatedAt,
+        boolean archived,
+        String measurement,
+        String loadPattern,
+        long revision
 ) {
     public static ExerciseResponse from(Exercise e) {
         return new ExerciseResponse(
@@ -38,11 +43,16 @@ public record ExerciseResponse(
                 e.getIdealRepsMin(),
                 e.getIdealRepsMax(),
                 e.isBilateral(),
-                e.getInstructions(),
-                e.getVideoUrl(),
-                e.getGifUrl(),
+                e.isCustom() ? e.getInstructions() : null,
+                null,
+                null,
                 e.isCustom(),
-                e.getCreatedAt()
+                e.getCreatedAt(),
+                e.getUpdatedAt(),
+                e.isArchived(),
+                e.getMeasurement(),
+                e.getLoadPattern(),
+                e.getRevision()
         );
     }
 }

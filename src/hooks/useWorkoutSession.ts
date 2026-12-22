@@ -1,65 +1,59 @@
+import { useUserStore } from '../store/userStore';
+import { applyConfirmation, type ConfirmedSet, finalizeWorkout } from '../utils/finalizeWorkout';
 import * as Crypto from 'expo-crypto';
-import { saveWorkoutSession, syncWorkoutId } from '../services/storage/workoutStorage';
-import { postWorkout } from '../services/api/workoutApi';
+import { saveWorkoutSession } from '../services/storage/workoutStorage';
 import { useWorkoutStore } from '../store/workoutStore';
-import { useAuthStore } from '../store/authStore';
-import { ExerciseLog, RPEScale, WorkoutSet } from '../types/workout.types';
-import { scheduleWorkoutReminder } from '../services/notifications/workoutReminder';
+import { ExerciseLog, WorkoutTemplate, WorkoutSet, TemplateExercise } from '../types/workout.types';
 
 export const useWorkoutSession = () => {
     const store = useWorkoutStore();
 
-    const startWorkout = (name: string): void => {
-        store.startSession(name);
-    };
+    const createLog = (
+        exerciseId: string,
+        order: number,
+        target?: TemplateExercise,
+        perHand = false,
+    ): ExerciseLog => ({
+        id: Crypto.randomUUID(),
+        order,
+        exerciseId,
+        perHand,
+        target: target ? { ...target } : undefined,
+        sets: Array.from({ length: target?.targetSets ?? 1 }, (_, i) => ({
+            id: Crypto.randomUUID(),
+            setNumber: i + 1,
+            weightKg: target?.targetWeightKg ?? 0,
+            reps: 0,
+            setType: 'WORKING',
+            isCompleted: false,
+        })),
+    });
+    const startWorkout = (name: string, template?: WorkoutTemplate) =>
+        store.startSession(
+            name,
+            template?.exercises.map((target, i) => createLog(target.exerciseId, i, target)),
+        );
 
     const finishWorkout = async (): Promise<void> => {
-        // We need to capture the active session before ending it, because
-        // endSession mutates the state (sets endTime, volume, averageRPE)
-        // and clears out isWorkoutActive
-
-        // Technically ending the session doesn't "clear" the active session data,
-        // it just finalizes the stats.
-        store.endSession();
-
-        // The store's endSession is synchronous, but React state updates are batched.
-        // However, Zustand allows us to immediately read the updated state right off the store:
-        const finalizedSession = useWorkoutStore.getState().activeSession;
-
-        if (!finalizedSession) return;
-
-        try {
-            await saveWorkoutSession(finalizedSession);
-        } catch (error) {
-            console.error('Failed to save workout:', error);
-            throw error;
-        }
-
-        // Schedule 2-day reminder (fire-and-forget)
-        scheduleWorkoutReminder().catch(() => {});
-
-        // Fire-and-forget backend sync — does not block UX
-        // After posting, sync the backend-assigned ID back to local SQLite so
-        // future deletes use the correct ID.
-        if (useAuthStore.getState().session) {
-            postWorkout(finalizedSession)
-                .then((res) => syncWorkoutId(finalizedSession.id, res.id).catch(() => {}))
-                .catch((err) => console.warn('Backend workout sync failed (non-blocking):', err));
+        const session = useWorkoutStore.getState().activeSession;
+        if (!session) return;
+        const finalizedSession = finalizeWorkout(session);
+        if (!finalizedSession.logs.length) return;
+        await saveWorkoutSession(finalizedSession);
+        if (useWorkoutStore.getState().activeSession?.id === session.id) {
+            store.clearSession();
         }
     };
 
-    const addExercise = (exerciseId: string): string => {
-        const order = store.activeSession ? store.activeSession.logs.length : 0;
-
-        const newLog: ExerciseLog = {
-            id: Crypto.randomUUID(),
+    const addExercise = (exerciseId: string, target?: TemplateExercise, perHand = false) => {
+        const log = createLog(
             exerciseId,
-            order,
-            sets: [],
-        };
-
-        store.addExerciseLog(newLog);
-        return newLog.id;
+            useWorkoutStore.getState().activeSession?.logs.length ?? 0,
+            target,
+            perHand,
+        );
+        store.addExerciseLog(log);
+        return log.id;
     };
 
     const addWarmupSet = (exerciseLogId: string): void => {
@@ -110,42 +104,16 @@ export const useWorkoutSession = () => {
         }
     };
 
-    const logSet = (
-        exerciseLogId: string,
-        weight: number,
-        reps: number,
-        rpe: RPEScale | number
-    ): void => {
-        // We need to know what setNumber this is going to be
-        const existingLog = store.activeSession?.logs.find((l) => l.id === exerciseLogId);
-        const setNumber = existingLog ? existingLog.sets.length + 1 : 1;
-
-        const newSet: WorkoutSet = {
-            id: Crypto.randomUUID(),
-            setNumber,
-            weightKg: weight,
-            reps,
-            rpe: rpe as RPEScale, // We safely cast because the UI guarantees RPEScale step precision
-            setType: 'WORKING',
-            isCompleted: false,
-        };
-
-        store.addSet(exerciseLogId, newSet);
-    };
-
-    const completeSet = (exerciseLogId: string, setId: string): void => {
-        // Read fresh state to avoid stale closure (e.g. when called right after updateSetValues)
-        const fresh = useWorkoutStore.getState().activeSession;
-        const existingLog = fresh?.logs.find((l) => l.id === exerciseLogId);
-        if (!existingLog) return;
-
-        const existingSet = existingLog.sets.find((s) => s.id === setId);
-        if (!existingSet) return;
-
-        store.updateSet(exerciseLogId, {
-            ...existingSet,
-            isCompleted: !existingSet.isCompleted,
-        });
+    const confirmSet = (logId: string, setId: string, values: ConfirmedSet | null) => {
+        const { activeSession } = useWorkoutStore.getState();
+        if (!activeSession) return;
+        const user = useUserStore.getState();
+        const rest = user.autoStartRestTimer
+            ? (activeSession.logs.find((l) => l.id === logId)?.target?.restTargetSeconds ??
+              user.restTimerDuration)
+            : 0;
+        const next = applyConfirmation(activeSession, logId, setId, values, rest, Date.now());
+        if (next !== activeSession) useWorkoutStore.setState({ activeSession: next });
     };
 
     const removeSet = (exerciseLogId: string, setId: string): void => {
@@ -153,43 +121,6 @@ export const useWorkoutSession = () => {
         const log = fresh?.logs.find((l) => l.id === exerciseLogId);
         if (!log || log.sets.length <= 1) return;
         store.removeSet(exerciseLogId, setId);
-    };
-
-    const toggleSetType = (exerciseLogId: string, setId: string): void => {
-        const fresh = useWorkoutStore.getState().activeSession;
-        const existingLog = fresh?.logs.find((l) => l.id === exerciseLogId);
-        if (!existingLog) return;
-
-        const existingSet = existingLog.sets.find((s) => s.id === setId);
-        if (!existingSet) return;
-
-        store.updateSet(exerciseLogId, {
-            ...existingSet,
-            setType: existingSet.setType === 'WORKING' ? 'WARMUP' : 'WORKING',
-        });
-    };
-
-    const updateSetValues = (
-        exerciseLogId: string,
-        setId: string,
-        weight: number,
-        reps: number,
-        rpe?: number
-    ): void => {
-        // Read fresh state to avoid stale closure
-        const fresh = useWorkoutStore.getState().activeSession;
-        const existingLog = fresh?.logs.find((l) => l.id === exerciseLogId);
-        if (!existingLog) return;
-
-        const existingSet = existingLog.sets.find((s) => s.id === setId);
-        if (!existingSet) return;
-
-        store.updateSet(exerciseLogId, {
-            ...existingSet,
-            weightKg: weight,
-            reps,
-            rpe: rpe as RPEScale | undefined,
-        });
     };
 
     return {
@@ -203,10 +134,7 @@ export const useWorkoutSession = () => {
         addWarmupSet,
         addDropSet,
         addEmptySets,
-        logSet,
-        completeSet,
-        toggleSetType,
-        updateSetValues,
+        confirmSet,
         removeSet,
         reorderLogs: store.reorderLogs,
         setSessionNotes: store.setSessionNotes,

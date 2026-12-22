@@ -3,25 +3,27 @@ package com.apexcoach.api.controller;
 import com.apexcoach.api.service.UserDeletionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/user")
 @RequiredArgsConstructor
 public class UserController {
-
     private final UserDeletionService userDeletionService;
 
-    /**
-     * DELETE /api/v1/user/me
-     * Permanently deletes the authenticated user's account and all associated data.
-     * Required by Apple App Store guidelines for apps with user accounts.
-     */
     @DeleteMapping("/me")
-    public ResponseEntity<Void> deleteAccount() {
-        userDeletionService.deleteCurrentUser();
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<?> deleteAccount(@AuthenticationPrincipal Jwt jwt) {
+        var state = userDeletionService.requestDeletion(jwt.getSubject());
+        if (state == UserDeletionService.State.DELETED) return ResponseEntity.noContent().build();
+        return ResponseEntity.accepted().body(new Receipt(state));
     }
+
+    @GetMapping("/me/deletion")
+    public Receipt deletionStatus(@AuthenticationPrincipal Jwt jwt) {
+        return new Receipt(userDeletionService.state(jwt.getSubject()));
+    }
+
+    public record Receipt(UserDeletionService.State state) {}
 }

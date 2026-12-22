@@ -34,8 +34,15 @@ public class WorkoutController {
     @GetMapping
     public ApiResponse<Page<WorkoutResponse>> getAll(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) java.time.Instant beforeTime,
+            @RequestParam(required = false) UUID beforeId
     ) {
+        if (size < 1 || size > 500 || page < 0 || (beforeTime == null) != (beforeId == null)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        }
+        if (beforeTime != null)
+            return ApiResponse.ok(workoutService.getOlder(beforeTime,beforeId,PageRequest.of(0,size)));
         Pageable pageable = PageRequest.of(page, size);
         return ApiResponse.ok(workoutService.getAll(pageable));
     }

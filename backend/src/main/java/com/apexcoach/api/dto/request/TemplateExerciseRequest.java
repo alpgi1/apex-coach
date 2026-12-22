@@ -29,5 +29,13 @@ public record TemplateExerciseRequest(
         Integer restTargetSeconds,
 
         @DecimalMin(value = "0.0", message = "Weight must be >= 0")
-        BigDecimal targetWeightKg
-) {}
+        BigDecimal targetWeightKg,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(604800) Integer targetDurationSec,
+        @jakarta.validation.constraints.Positive BigDecimal targetDistanceM
+) {
+    @AssertTrue(message = "Maximum target must not be below minimum")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isOrderedRange() {
+        return targetRepsMax == null || targetRepsMax >= targetRepsMin;
+    }
+}

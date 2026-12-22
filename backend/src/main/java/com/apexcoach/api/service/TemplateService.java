@@ -25,6 +25,7 @@ public class TemplateService {
 
     private final WorkoutTemplateRepository templateRepository;
     private final ExerciseRepository exerciseRepository;
+    private final DeletionLedger ledger;
     private final AuthenticatedUserService authenticatedUserService;
 
     public List<TemplateResponse> getAll() {
@@ -37,7 +38,18 @@ public class TemplateService {
     public TemplateResponse create(CreateTemplateRequest request) {
         User user = authenticatedUserService.getCurrentUser();
 
+        if (request.clientId() != null) {
+            ledger.guard(user, "template", request.clientId());
+            var existing = templateRepository.findByUserAndClientId(user, request.clientId());
+            if (existing.isPresent()) {
+                // A lost 201 can be retried after another device has already edited the plan.
+                // The creating device has only observed revision 0.
+                com.apexcoach.api.exception.WriteConflict.check(0L, existing.get().getRevision());
+                return TemplateResponse.from(existing.get());
+            }
+        }
         WorkoutTemplate template = WorkoutTemplate.builder()
+                .clientId(request.clientId())
                 .user(user)
                 .name(request.name())
                 .description(request.description())
@@ -46,18 +58,23 @@ public class TemplateService {
                 .build();
 
         addExercises(template, request.exercises());
-        return TemplateResponse.from(templateRepository.save(template));
+        return TemplateResponse.from(templateRepository.saveAndFlush(template));
     }
 
     @Transactional
     public TemplateResponse update(UUID id, UpdateTemplateRequest request) {
         User user = authenticatedUserService.getCurrentUser();
+        ledger.lock(user);
         WorkoutTemplate template = templateRepository.findById(id)
                 .filter(t -> t.getUser().getId().equals(user.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("WorkoutTemplate", "id", id));
 
+        if (request.operationId()!=null && request.operationId().equals(template.getLastOperation()))
+            return TemplateResponse.from(template);
+        com.apexcoach.api.exception.WriteConflict.check(request.baseRevision(),template.getRevision());
+        template.setLastOperation(request.operationId()!=null ? request.operationId() : UUID.randomUUID());
         if (request.name() != null) template.setName(request.name());
-        if (request.description() != null) template.setDescription(request.description());
+        if (request.description() != null || request.operationId()!=null) template.setDescription(request.description());
         if (request.primaryMuscleGroups() != null) template.setPrimaryMuscleGroups(request.primaryMuscleGroups());
         if (request.exercises() != null) {
             template.getExercises().clear();
@@ -68,17 +85,20 @@ public class TemplateService {
     }
 
     @Transactional
-    public void delete(UUID id) {
+    public void delete(UUID id, Long baseRevision) {
         User user = authenticatedUserService.getCurrentUser();
+        ledger.lock(user);
         WorkoutTemplate template = templateRepository.findById(id)
                 .filter(t -> t.getUser().getId().equals(user.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("WorkoutTemplate", "id", id));
+        com.apexcoach.api.exception.WriteConflict.check(baseRevision,template.getRevision());
+        ledger.record(user, "template", template.getId(), template.getClientId());
         templateRepository.delete(template);
     }
 
     private void addExercises(WorkoutTemplate template, List<TemplateExerciseRequest> reqs) {
         for (TemplateExerciseRequest r : reqs) {
-            Exercise exercise = exerciseRepository.findById(r.exerciseId())
+            Exercise exercise = exerciseRepository.findById(r.exerciseId()).filter(e -> e.visibleTo(template.getUser()))
                     .orElseThrow(() -> new ResourceNotFoundException("Exercise", "id", r.exerciseId()));
             template.getExercises().add(TemplateExercise.builder()
                     .template(template)
@@ -90,6 +110,8 @@ public class TemplateService {
                     .targetRpe(r.targetRpe())
                     .restTargetSeconds(r.restTargetSeconds())
                     .targetWeightKg(r.targetWeightKg())
+                    .targetDurationSec(r.targetDurationSec())
+                    .targetDistanceM(r.targetDistanceM())
                     .build());
         }
     }

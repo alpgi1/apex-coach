@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public record WorkoutResponse(
         UUID id,
+        UUID clientId,
         String name,
         Instant startTime,
         Instant endTime,
@@ -16,11 +17,12 @@ public record WorkoutResponse(
         BigDecimal bodyweightKg,
         String notes,
         BigDecimal averageRpe,
-        List<ExerciseLogResponse> logs
+        List<ExerciseLogResponse> logs, String skippedTargets
 ) {
     public static WorkoutResponse from(WorkoutSession session) {
         return new WorkoutResponse(
                 session.getId(),
+                session.getClientId(),
                 session.getName(),
                 session.getStartTime(),
                 session.getEndTime(),
@@ -28,7 +30,7 @@ public record WorkoutResponse(
                 session.getBodyweightKg(),
                 session.getNotes(),
                 session.getAverageRpe(),
-                session.getLogs().stream().map(ExerciseLogResponse::from).toList()
+                session.getLogs().stream().map(ExerciseLogResponse::from).toList(), session.getSkippedTargets()
         );
     }
 }

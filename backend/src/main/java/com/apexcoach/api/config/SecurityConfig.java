@@ -29,6 +29,9 @@ public class SecurityConfig {
     @Value("${spring.security.oauth2.resourceserver.jwt.jwk-set-uri}")
     private String jwkSetUri;
 
+    @Value("${supabase.url}")
+    private String issuerBase;
+
     @Bean
     @Order(1)
     public SecurityFilterChain publicApiFilterChain(HttpSecurity http, ApiKeyService apiKeyService) throws Exception {
@@ -67,16 +70,21 @@ public class SecurityConfig {
                 .build();
 
         OAuth2TokenValidator<Jwt> audienceValidator = token -> {
-            if (token.getAudience() != null && token.getAudience().contains("authenticated")) {
+            String subject = token.getSubject();
+            String email = token.getClaimAsString("email");
+            if (token.getAudience() != null && token.getAudience().contains("authenticated")
+                    && token.getExpiresAt() != null && email != null && !email.isBlank()
+                    && subject != null && subject.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) {
                 return OAuth2TokenValidatorResult.success();
             }
             return OAuth2TokenValidatorResult.failure(
-                    new OAuth2Error("invalid_token", "Required audience 'authenticated' is missing", null)
+                    new OAuth2Error("invalid_token", "Required account claims are missing", null)
             );
         };
 
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 new JwtTimestampValidator(),
+                new org.springframework.security.oauth2.jwt.JwtIssuerValidator(issuerBase + "/auth/v1"),
                 audienceValidator
         ));
 

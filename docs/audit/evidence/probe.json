@@ -1,0 +1,74 @@
+{
+  "catalog": {
+    "declared": 176,
+    "seed": 176,
+    "rows": 176,
+    "plans": 4,
+    "planSlots": 78,
+    "missing": [],
+    "search": {
+      "şınav": 0,
+      "push up": 0,
+      "push-up": 0,
+      "plank": 3,
+      "treadmill": 0,
+      "cycling": 0,
+      "running": 0,
+      "barfiks": 0,
+      "pull up": 3,
+      "dumbbell": 19
+    }
+  },
+  "metrics": {
+    "liveEnd": 184,
+    "avgRPE": 8.5,
+    "split": 120,
+    "warmupOnlyHeat": [
+      {
+        "slug": "chest",
+        "intensity": 1
+      }
+    ],
+    "pullUpHeat": [],
+    "pullUpSuggestion": 2.5,
+    "missingRPE": null,
+    "lastOnly": 12.5,
+    "withDifferentPast": 12.5
+  },
+  "sync": {
+    "returnedId": "undefined",
+    "nestedId": "server-id",
+    "afterDeleteAndPull": [
+      "server-id"
+    ],
+    "restoredFields": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "partial": {
+    "error": "FOREIGN KEY constraint failed",
+    "remainingParents": 1
+  },
+  "template": {
+    "weightOnWire": null,
+    "maxOmitted": "NOT NULL constraint failed: template_exercises.targetRepsMax",
+    "remainingParents": 1
+  },
+  "ordersAfterRemoveAdd": [
+    1,
+    1
+  ],
+  "afterSecondStart": 0,
+  "readsFor100Sessions5ExercisesEach": 601,
+  "orphanOnCatalogRemoval": [
+    {
+      "table": "exercise_logs",
+      "rowid": 1,
+      "parent": "exercises",
+      "fkid": 0
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import java.util.List;
 public record UpdateTemplateRequest(
 
         @Size(max = 100, message = "Name must be at most 100 characters")
-        String name,
+        @jakarta.validation.constraints.Pattern(regexp="(?s).*\\S.*") String name,
 
         @Size(max = 2000, message = "Description must be at most 2000 characters")
         String description,
@@ -16,5 +16,6 @@ public record UpdateTemplateRequest(
         List<String> primaryMuscleGroups,
 
         @Valid
-        List<TemplateExerciseRequest> exercises
+        @Size(min=1, max=150) List<@jakarta.validation.constraints.NotNull TemplateExerciseRequest> exercises,
+        Long baseRevision, java.util.UUID operationId
 ) {}

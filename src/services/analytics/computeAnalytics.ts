@@ -17,7 +17,7 @@ export interface MuscleGroupPoint {
 
 /* ─────────────── helpers ─────────────── */
 
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_NAMES = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 
 /** Returns the Monday 00:00 of the ISO week containing `date`. */
 function getMonday(date: Date): Date {
@@ -29,7 +29,7 @@ function getMonday(date: Date): Date {
 }
 
 function formatMonday(d: Date): string {
-    return `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+    return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
 }
 
 /* ─────────────── Volume Trend ─────────────── */
@@ -40,7 +40,7 @@ function formatMonday(d: Date): string {
  * Weeks with no sessions get value 0.
  */
 export function computeWeeklyVolume(
-    sessions: WorkoutSession[],
+    sessions: Pick<WorkoutSession, 'startTime' | 'volumeKg'>[],
     weekCount = 8,
 ): WeeklyVolumePoint[] {
     const thisMonday = getMonday(new Date());
@@ -76,12 +76,12 @@ export function computeWeeklyVolume(
 /* ─────────────── Weekly Muscle Heatmap ─────────────── */
 
 const MUSCLE_SLUGS: Partial<Record<MuscleGroup, Slug[]>> = {
-    CHEST:     ['chest'],
-    BACK:      ['upper-back', 'lower-back', 'trapezius'],
+    CHEST: ['chest'],
+    BACK: ['upper-back', 'lower-back', 'trapezius'],
     SHOULDERS: ['deltoids'],
-    ARMS:      ['biceps', 'triceps', 'forearm'],
-    LEGS:      ['quadriceps', 'hamstring', 'gluteal', 'calves', 'adductors'],
-    CORE:      ['abs', 'obliques'],
+    ARMS: ['biceps', 'triceps', 'forearm'],
+    LEGS: ['quadriceps', 'hamstring', 'gluteal', 'calves', 'adductors'],
+    CORE: ['abs', 'obliques'],
 };
 
 export interface MuscleHeatmapPoint {
@@ -89,31 +89,15 @@ export interface MuscleHeatmapPoint {
     intensity: 1 | 2 | 3;
 }
 
-/**
- * Per-muscle-group weekly volume thresholds (weightKg × reps).
- * [yellow threshold, red threshold] — between them is orange.
- * Legs/Back naturally accumulate more volume than Arms/Core.
- */
-const VOLUME_THRESHOLDS: Partial<Record<MuscleGroup, [number, number]>> = {
-    LEGS:      [800,  5000],
-    BACK:      [600,  3500],
-    CHEST:     [500,  3000],
-    SHOULDERS: [300,  1800],
-    ARMS:      [200,  1200],
-    CORE:      [100,  700],
-};
-
-/**
- * Returns muscles worked in the last 7 days with intensity based on volume (weightKg × reps).
- * Sets with weightKg = 0 are excluded entirely.
- * Thresholds are relative per muscle group so legs/back need more volume to turn red than arms/core.
- * intensity 1 = yellow, 2 = orange, 3 = red
- */
+// Count completed working and drop sets in the primary group.
+// Colours encode set counts, never fatigue or medical recovery.
 export function computeWeeklyMuscleHeatmap(
     sessions: WorkoutSession[],
     exerciseMap: Map<string, ExerciseMetadata>,
 ): MuscleHeatmapPoint[] {
-    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const start = new Date();
+    start.setDate(start.getDate() - 7);
+    const sevenDaysAgo = start.getTime();
     const groupVolume: Partial<Record<MuscleGroup, number>> = {};
 
     for (const session of sessions) {
@@ -121,12 +105,16 @@ export function computeWeeklyMuscleHeatmap(
         for (const log of session.logs) {
             const ex = exerciseMap.get(log.exerciseId);
             if (!ex) continue;
-            const groups: MuscleGroup[] = ex.primaryMuscleGroup === 'FULL_BODY'
-                ? ['CHEST', 'BACK', 'SHOULDERS', 'ARMS', 'LEGS', 'CORE']
-                : [ex.primaryMuscleGroup];
+            const groups: MuscleGroup[] = [ex.primaryMuscleGroup];
             for (const set of log.sets) {
-                if (!set.isCompleted || set.weightKg <= 0) continue;
-                const setVolume = set.weightKg * set.reps;
+                if (
+                    !set.isCompleted ||
+                    (set.setType !== 'WORKING' && set.setType !== 'DROP') ||
+                    set.metric?.kind === 'cardio' ||
+                    (!set.reps && !set.metric)
+                )
+                    continue;
+                const setVolume = 1;
                 for (const group of groups) {
                     groupVolume[group] = (groupVolume[group] ?? 0) + setVolume;
                 }
@@ -137,9 +125,9 @@ export function computeWeeklyMuscleHeatmap(
     const result: MuscleHeatmapPoint[] = [];
     for (const [group, volume] of Object.entries(groupVolume) as [MuscleGroup, number][]) {
         if (volume <= 0) continue;
-        const [yellowAt, redAt] = VOLUME_THRESHOLDS[group] ?? [500, 1500];
+        const [yellowAt, redAt] = [4, 8];
         const intensity: 1 | 2 | 3 = volume >= redAt ? 3 : volume >= yellowAt ? 2 : 1;
-        for (const slug of (MUSCLE_SLUGS[group] ?? [])) {
+        for (const slug of MUSCLE_SLUGS[group] ?? []) {
             result.push({ slug, intensity });
         }
     }
@@ -148,63 +136,58 @@ export function computeWeeklyMuscleHeatmap(
 
 /* ─────────────── Muscle Group Split ─────────────── */
 
-const CONCRETE_GROUPS: MuscleGroup[] = ['CHEST', 'BACK', 'SHOULDERS', 'ARMS', 'LEGS', 'CORE'];
-
 const GROUP_LABELS: Record<MuscleGroup, string> = {
-    CHEST: 'Chest',
-    BACK: 'Back',
-    SHOULDERS: 'Shoulders',
-    ARMS: 'Arms',
-    LEGS: 'Legs',
-    CORE: 'Core',
-    FULL_BODY: 'Full Body',
+    CHEST: 'Göğüs',
+    BACK: 'Sırt',
+    SHOULDERS: 'Omuz',
+    ARMS: 'Kol',
+    LEGS: 'Bacak',
+    CORE: 'Merkez',
+    FULL_BODY: 'Tüm vücut',
 };
-
-/**
- * Computes volume (weightKg × reps) per muscle group across all sessions.
- * FULL_BODY volume is distributed equally across the 6 concrete groups.
- * Returns exactly 6 data points (one per concrete group).
- */
-export function computeMuscleGroupSplit(
-    sessions: WorkoutSession[],
+export type ExerciseTotals = { exerciseId: string; sets: number; volume: number };
+export function muscleDistribution(
+    rows: ExerciseTotals[],
     exerciseMap: Map<string, ExerciseMetadata>,
-): MuscleGroupPoint[] {
-    const volumeMap: Record<string, number> = {};
-    for (const g of CONCRETE_GROUPS) volumeMap[g] = 0;
-    let fullBodyVolume = 0;
-
-    for (const session of sessions) {
-        for (const log of session.logs) {
-            const exercise = exerciseMap.get(log.exerciseId);
-            if (!exercise) continue;
-
-            let logVolume = 0;
-            for (const set of log.sets) {
-                if (set.isCompleted && set.setType === 'WORKING') {
-                    logVolume += set.weightKg * set.reps;
-                }
-            }
-
-            if (exercise.primaryMuscleGroup === 'FULL_BODY') {
-                fullBodyVolume += logVolume;
-            } else {
-                volumeMap[exercise.primaryMuscleGroup] =
-                    (volumeMap[exercise.primaryMuscleGroup] ?? 0) + logVolume;
-            }
-        }
+    mode: 'sets' | 'volume',
+) {
+    const scores = new Map<MuscleGroup, number>();
+    const secondary = new Set<string>();
+    for (const row of rows) {
+        const ex = exerciseMap.get(row.exerciseId);
+        if (!ex || !row[mode]) continue;
+        const group = ex.primaryMuscleGroup;
+        scores.set(group, (scores.get(group) ?? 0) + row[mode]);
+        ex.secondaryMuscles?.forEach((name) => secondary.add(name));
     }
-
-    // Distribute FULL_BODY volume equally
-    if (fullBodyVolume > 0) {
-        const share = fullBodyVolume / CONCRETE_GROUPS.length;
-        for (const g of CONCRETE_GROUPS) {
-            volumeMap[g] += share;
-        }
-    }
-
-    return CONCRETE_GROUPS.map((g) => ({
-        group: g,
-        label: GROUP_LABELS[g],
-        value: Math.round(volumeMap[g]),
+    const points = (Object.keys(GROUP_LABELS) as MuscleGroup[]).map((group) => ({
+        group,
+        label: GROUP_LABELS[group],
+        value: Math.round((scores.get(group) ?? 0) * 100) / 100,
     }));
+    return { points, secondary: [...secondary] };
+}
+export function planProgress(sessions: WorkoutSession[]) {
+    let planned = 0,
+        done = 0,
+        skipped = 0;
+    for (const s of sessions) {
+        for (const log of s.logs) {
+            if (!log.target) continue;
+            const count = log.sets.filter((w) => w.isCompleted && w.setType === 'WORKING').length;
+            planned += log.target.targetSets;
+            done += Math.min(count, log.target.targetSets);
+        }
+        for (const target of s.skipped ?? []) {
+            skipped++;
+            planned += target.targetSets;
+        }
+    }
+    return { planned, done, skipped };
+}
+export function progressLabel(sessions: WorkoutSession[]) {
+    const p = planProgress(sessions);
+    return p.planned
+        ? `${p.done}/${p.planned} planlı set tamamlandı` + (p.skipped ? ` · ${p.skipped} hareket atlandı` : '')
+        : '';
 }

@@ -10,9 +10,9 @@ public record BodyWeightLogResponse(
         UUID id,
         LocalDate date,
         BigDecimal weightKg,
-        String notes
+        String notes, java.time.Instant updatedAt, long revision, String zone
 ) {
     public static BodyWeightLogResponse from(BodyWeightLog log) {
-        return new BodyWeightLogResponse(log.getId(), log.getDate(), log.getWeightKg(), log.getNotes());
+        return new BodyWeightLogResponse(log.getId(), log.getDate(), log.getWeightKg(), log.getNotes(), log.getUpdatedAt(), log.getRevision(), log.getZone());
     }
 }

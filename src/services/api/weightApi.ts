@@ -1,8 +1,11 @@
 import { apiRequest } from './client';
 
-interface BodyWeightLogResponse {
+export interface BodyWeightLogResponse {
+    revision?: number;
+    zone?: string;
     id: string;
-    date: string;       // "YYYY-MM-DD"
+    updatedAt: string;
+    date: string; // "YYYY-MM-DD"
     weightKg: number;
     notes: string | null;
 }
@@ -18,9 +21,12 @@ interface ApiBodyWeightListResponse {
 export const postBodyWeight = (
     date: string,
     weightKg: number,
-    notes?: string
+    notes?: string,
+    baseRevision?: number,
+    operationId?: string,
+    zone?: string,
 ): Promise<ApiBodyWeightResponse> =>
-    apiRequest('POST', '/api/v1/body-weight', { date, weightKg, notes });
+    apiRequest('POST', '/api/v1/body-weight', { date, weightKg, notes, baseRevision, operationId, zone });
 
 export const fetchBodyWeights = (): Promise<ApiBodyWeightListResponse> =>
     apiRequest('GET', '/api/v1/body-weight');

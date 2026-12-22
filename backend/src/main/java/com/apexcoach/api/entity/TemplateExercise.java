@@ -48,6 +48,9 @@ public class TemplateExercise {
     @Column(name = "rest_target_seconds")
     private Integer restTargetSeconds;
 
-    @Column(name = "target_weight_kg", precision = 6, scale = 2)
+    @Column(name = "target_weight_kg", precision = 10, scale = 5)
     private BigDecimal targetWeightKg;
+    private Integer targetDurationSec;
+    @Column(name="target_distance_m",precision=12,scale=3)
+    private BigDecimal targetDistanceM;
 }

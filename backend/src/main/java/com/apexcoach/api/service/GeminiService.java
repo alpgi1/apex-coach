@@ -5,7 +5,6 @@ import com.apexcoach.api.dto.gemini.GeminiRequest;
 import com.apexcoach.api.dto.gemini.GeminiResponse;
 import com.apexcoach.api.exception.GeminiApiException;
 import com.apexcoach.api.exception.GeminiRateLimitException;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -54,8 +53,8 @@ public class GeminiService {
 
         try {
             GeminiResponse response = geminiRestClient.post()
-                    .uri("/models/{model}:generateContent?key={apiKey}",
-                            geminiConfig.getModel(), geminiConfig.getApiKey())
+                    .uri("/models/{model}:generateContent", geminiConfig.getModel())
+                    .header("x-goog-api-key", geminiConfig.getApiKey())
                     .body(request)
                     .retrieve()
                     .body(GeminiResponse.class);
@@ -72,7 +71,9 @@ public class GeminiService {
                         "Gemini response blocked or empty. Finish reason: " + candidate.finishReason());
             }
 
-            String text = candidate.content().parts().getFirst().text();
+            String text = candidate.content().parts().stream().map(GeminiResponse.Part::text)
+                    .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining());
+            if (text.isBlank() || text.length()>10000) throw new GeminiApiException("Invalid provider response");
             int tokensUsed = response.usageMetadata() != null
                     ? response.usageMetadata().totalTokenCount()
                     : 0;
@@ -82,7 +83,8 @@ public class GeminiService {
             return new GeminiResult(text, tokensUsed);
 
         } catch (RestClientException ex) {
-            throw new GeminiApiException("Failed to call Gemini API: " + ex.getMessage(), ex);
+            // Error bodies and request headers may contain private data.
+            throw new GeminiApiException("AI provider request failed");
         }
     }
 

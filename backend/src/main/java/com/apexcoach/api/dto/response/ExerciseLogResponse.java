@@ -11,6 +11,8 @@ public record ExerciseLogResponse(
         String exerciseName,
         int order,
         String notes,
+        String planTarget,
+        String station,
         List<WorkoutSetResponse> sets
 ) {
     public static ExerciseLogResponse from(ExerciseLog log) {
@@ -20,6 +22,8 @@ public record ExerciseLogResponse(
                 log.getExercise().getName(),
                 log.getSortOrder(),
                 log.getNotes(),
+                log.getPlanTarget(),
+                log.getStation(),
                 log.getSets().stream().map(WorkoutSetResponse::from).toList()
         );
     }

@@ -43,8 +43,8 @@ public class TemplateController {
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> delete(@PathVariable UUID id) {
-        templateService.delete(id);
+    public ApiResponse<Void> delete(@PathVariable UUID id, @org.springframework.web.bind.annotation.RequestParam(required=false) Long baseRevision) {
+        templateService.delete(id, baseRevision);
         return ApiResponse.ok(null, "Template deleted");
     }
 }

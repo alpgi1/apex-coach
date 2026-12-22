@@ -108,7 +108,7 @@ class WorkoutServiceTest {
 
     @Test
     void create_setsAverageRpeToNull_whenNoRpeIsProvided() {
-        CreateWorkoutSetRequest setNoRpe = new CreateWorkoutSetRequest(1, new BigDecimal("100"), 5, null, SetType.WORKING, null, true);
+        CreateWorkoutSetRequest setNoRpe = new CreateWorkoutSetRequest(1, new BigDecimal("100"), 5, null, SetType.WORKING, null, true, null);
         CreateWorkoutRequest request = buildRequest(List.of(setNoRpe));
 
         when(authenticatedUserService.getCurrentUser()).thenReturn(user);
@@ -125,8 +125,8 @@ class WorkoutServiceTest {
     @Test
     void create_computesAverageRpe_roundedToOneDecimal() {
         // Given: RPE 8 and RPE 9 → average = 8.5
-        CreateWorkoutSetRequest set1 = new CreateWorkoutSetRequest(1, new BigDecimal("100"), 5, new BigDecimal("8"), SetType.WORKING, null, true);
-        CreateWorkoutSetRequest set2 = new CreateWorkoutSetRequest(2, new BigDecimal("100"), 5, new BigDecimal("9"), SetType.WORKING, null, true);
+        CreateWorkoutSetRequest set1 = new CreateWorkoutSetRequest(1, new BigDecimal("100"), 5, new BigDecimal("8"), SetType.WORKING, null, true, null);
+        CreateWorkoutSetRequest set2 = new CreateWorkoutSetRequest(2, new BigDecimal("100"), 5, new BigDecimal("9"), SetType.WORKING, null, true, null);
         CreateWorkoutRequest request = buildRequest(List.of(set1, set2));
 
         when(authenticatedUserService.getCurrentUser()).thenReturn(user);
@@ -194,15 +194,15 @@ class WorkoutServiceTest {
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private CreateWorkoutSetRequest workingSet(int num, String weight, int reps, boolean completed) {
-        return new CreateWorkoutSetRequest(num, new BigDecimal(weight), reps, null, SetType.WORKING, null, completed);
+        return new CreateWorkoutSetRequest(num, new BigDecimal(weight), reps, null, SetType.WORKING, null, completed, null);
     }
 
     private CreateWorkoutSetRequest warmupSet(int num, String weight, int reps, boolean completed) {
-        return new CreateWorkoutSetRequest(num, new BigDecimal(weight), reps, null, SetType.WARMUP, null, completed);
+        return new CreateWorkoutSetRequest(num, new BigDecimal(weight), reps, null, SetType.WARMUP, null, completed, null);
     }
 
     private CreateWorkoutRequest buildRequest(List<CreateWorkoutSetRequest> sets) {
-        CreateExerciseLogRequest log = new CreateExerciseLogRequest(exercise.getId(), 0, null, sets);
-        return new CreateWorkoutRequest("Push Day", Instant.now(), null, null, null, List.of(log));
+        CreateExerciseLogRequest log = new CreateExerciseLogRequest(exercise.getId(), 0, null, null, null, sets);
+        return new CreateWorkoutRequest(null, "Push Day", Instant.now(), null, null, null, List.of(log),null);
     }
 }

@@ -1,20 +1,78 @@
 import * as SQLite from 'expo-sqlite';
 
-/**
- * Open the database synchronously.
- * expo-sqlite SDK 50+ recommends synchronous connection initialization for better performance.
- */
-const db = SQLite.openDatabaseSync('apex_coach.db');
+// Keep unowned legacy data intact. Only reuse the original file for its bound owner.
+let db: SQLite.SQLiteDatabase;
+export let owner = '';
+// A historical shared file can be reopened only when its own ownership row
+// agrees with the installation marker. A signed-in session alone proves nothing.
+export function selectDatabase(userId: string, legacy = false): boolean {
+    releaseDatabase();
+    if (!/^[a-zA-Z0-9_-]+$/.test(userId) || userId === 'unclaimed' || userId === 'guest')
+        throw new Error('Invalid account');
+    const file = legacy
+        ? 'apex_coach.db'
+        : userId === 'coach'
+          ? 'apex_account.coach.db'
+          : 'apex_' + userId + '.db';
+    const next = SQLite.openDatabaseSync(file);
+    try {
+        if (next.getFirstSync<{ quick_check: string }>('PRAGMA quick_check(1)')?.quick_check !== 'ok')
+            throw new Error('Veritabanı denetimi başarısız.');
+        const hasOwner = next.getFirstSync(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_owner'",
+        );
+        const bound = hasOwner
+            ? next.getFirstSync<{ id: string }>('SELECT id FROM account_owner WHERE slot=1')?.id
+            : null;
+        if (legacy && bound !== userId) {
+            next.closeSync?.();
+            return selectDatabase(userId, false);
+        }
+        if (!bound) {
+            if (next.getFirstSync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workout_sessions'"))
+                throw new Error('Bu dosyanın hesap bilgisi doğrulanamadı.');
+            next.execSync(
+                'CREATE TABLE IF NOT EXISTS account_owner (slot INTEGER PRIMARY KEY CHECK(slot=1), id TEXT NOT NULL)',
+            );
+            next.runSync('INSERT OR IGNORE INTO account_owner VALUES (1,?)', userId);
+        }
+        if (next.getFirstSync<{ id: string }>('SELECT id FROM account_owner WHERE slot=1')?.id !== userId)
+            throw new Error('Hesap eşleşmedi');
+        db = next;
+        owner = userId;
+        initializeDatabase();
+        return legacy;
+    } catch (error) {
+        if (db === next) releaseDatabase();
+        else
+            try {
+                next.closeSync?.();
+            } catch {}
+        throw error;
+    }
+}
+
+export function releaseDatabase() {
+    const previous = db;
+    owner = '';
+    db = undefined as unknown as SQLite.SQLiteDatabase;
+    try {
+        previous?.closeSync?.();
+    } catch {
+        /* No stale handle is reused after a failed close. */
+    }
+}
 
 /**
  * Initializes the entire offline-first database schema.
  * This should be called once when the application starts (e.g., in a root layout useEffect).
  */
 export const initializeDatabase = () => {
-    // We execute the statements synchronously to ensure the schema 
+    // We execute the statements synchronously to ensure the schema
     // is fully loaded before any React components try to query it.
     db.execSync(`
         PRAGMA foreign_keys = ON;
+        PRAGMA secure_delete = ON;
 
         -- ==========================================
         -- EXERCISES
@@ -159,6 +217,11 @@ export const initializeDatabase = () => {
             FOREIGN KEY (conversationId) REFERENCES chat_conversations(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversationId);
+        CREATE TABLE IF NOT EXISTS chat_pending (
+            messageId TEXT PRIMARY KEY REFERENCES chat_messages(id) ON DELETE CASCADE,
+            approval TEXT NOT NULL
+        );
+
 
         -- ==========================================
         -- BODY WEIGHT LOGS
@@ -182,52 +245,72 @@ export const initializeDatabase = () => {
         );
     `);
 
-    // Add gifUrl column for existing installs (ALTER TABLE ADD COLUMN fails if already exists)
-    try {
-        db.execSync(`ALTER TABLE exercises ADD COLUMN gifUrl TEXT;`);
-    } catch {
-        // Column already exists — safe to ignore
-    }
-
-    // Add targetWeightKg column to template_exercises for existing installs
-    try {
-        db.execSync(`ALTER TABLE template_exercises ADD COLUMN targetWeightKg REAL;`);
-    } catch {
-        // Column already exists — safe to ignore
-    }
-
-    // Remove deprecated / duplicate exercises (no-ops if they have workout history or don't exist)
-    const deprecated = [
-        'Ab Wheel Rollout',
-        'Barbell Deadlift',
-        'Lateral Raise',
-    ];
-    for (const name of deprecated) {
-        try {
-            db.execSync(
-                `DELETE FROM exercises WHERE name = '${name.replace(/'/g, "''")}' AND isCustom = 0`
+    db.withTransactionSync(() => {
+        const add = (table: string, field: string, type: string) => {
+            if (!db.getAllSync<{ name: string }>(`PRAGMA table_info(${table})`).some((c) => c.name === field))
+                db.execSync(`ALTER TABLE ${table} ADD COLUMN ${field} ${type}`);
+        };
+        add('exercises', 'gifUrl', 'TEXT');
+        add('exercises', 'favorite', 'INTEGER NOT NULL DEFAULT 0');
+        add('exercises', 'archived', 'INTEGER NOT NULL DEFAULT 0');
+        add('exercises', 'measurement', 'TEXT');
+        add('exercises', 'loadPattern', 'TEXT');
+        add('workout_sessions', 'skippedTargets', 'TEXT');
+        add('template_exercises', 'targetWeightKg', 'REAL');
+        add('template_exercises', 'targetDurationSec', 'INTEGER');
+        add('template_exercises', 'targetDistanceM', 'REAL');
+        add('workout_sets', 'metric', 'TEXT');
+        add('exercise_logs', 'planTarget', 'TEXT');
+        add('exercise_logs', 'station', 'TEXT');
+        db.execSync('CREATE INDEX IF NOT EXISTS idx_logs_history ON exercise_logs(exerciseId,station,sessionId); CREATE INDEX IF NOT EXISTS idx_session_history ON workout_sessions(startTime DESC,id DESC);');
+        add('body_weight_logs', 'zone', 'TEXT');
+        db.execSync(`
+            CREATE TABLE IF NOT EXISTS active_draft (slot INTEGER PRIMARY KEY CHECK(slot=1), body TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS pending (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, localId TEXT NOT NULL,
+                operation TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER DEFAULT 0
             );
-        } catch {
-            // Exercise has linked workout logs — leave it
-        }
-    }
+            CREATE TABLE IF NOT EXISTS conflicts(
+                kind TEXT NOT NULL, localId TEXT NOT NULL, payload TEXT NOT NULL, remote TEXT NOT NULL,
+                PRIMARY KEY(kind,localId)
+            );
+            CREATE TABLE IF NOT EXISTS remote_ids (
+                kind TEXT NOT NULL, localId TEXT NOT NULL, remoteId TEXT NOT NULL, modified TEXT,
+                PRIMARY KEY(kind,localId), UNIQUE(kind,remoteId)
+            );
+            CREATE TABLE IF NOT EXISTS deleted_ids (
+                kind TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(kind,id)
+            );
+            INSERT OR IGNORE INTO deleted_ids SELECT 'workout',id FROM deleted_workout_ids;
+            CREATE INDEX IF NOT EXISTS pending_object ON pending(kind,localId);
+            CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        `);
+        add('pending', 'failure', 'TEXT');
+        add('pending', 'operationId', 'TEXT');
+    });
 };
 
-export const clearAllData = (): void => {
-    db.execSync(`
-        PRAGMA foreign_keys = OFF;
-        DELETE FROM workout_sets;
-        DELETE FROM exercise_logs;
-        DELETE FROM chat_messages;
-        DELETE FROM chat_conversations;
-        DELETE FROM template_exercises;
-        DELETE FROM workout_templates;
-        DELETE FROM personal_records;
-        DELETE FROM workout_sessions;
-        DELETE FROM body_weight_logs;
-        DELETE FROM deleted_workout_ids;
-        PRAGMA foreign_keys = ON;
-    `);
-};
+export function clearAllData() {
+    db.withTransactionSync(() => {
+        db.execSync(`
+            DELETE FROM chat_pending;
+            DELETE FROM chat_messages;
+            DELETE FROM chat_conversations;
+            DELETE FROM workout_templates;
+            DELETE FROM personal_records;
+            DELETE FROM workout_sessions;
+            DELETE FROM body_weight_logs;
+            DELETE FROM deleted_workout_ids;
+            DELETE FROM active_draft;
+            DELETE FROM pending;
+            DELETE FROM conflicts;
+            DELETE FROM remote_ids;
+            DELETE FROM deleted_ids;
+            DELETE FROM app_meta;
+            DELETE FROM exercises WHERE isCustom=1;
+            UPDATE exercises SET favorite=0;
+        `);
+    });
+}
 
-export default db;
+export { db as default };

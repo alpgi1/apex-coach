@@ -2,6 +2,8 @@ import * as Crypto from 'expo-crypto';
 import { MuscleGroup } from '../../types/exercise.types';
 import { RPEScale, TemplateExercise, WorkoutTemplate } from '../../types/workout.types';
 import db from './database';
+import { captureConflict, isOlder, versionString, blocked, enqueue, erase, remember, mapping } from './outbox';
+import { canonicalId } from './defaultExercises';
 
 interface WorkoutTemplateRow {
     id: string;
@@ -23,6 +25,8 @@ interface TemplateExerciseRow {
     targetRpe: number | null;
     restTargetSeconds: number | null;
     targetWeightKg: number | null;
+    targetDurationSec: number | null;
+    targetDistanceM: number | null;
 }
 
 const mapRowToTemplateExercise = (row: TemplateExerciseRow): TemplateExercise => ({
@@ -35,6 +39,8 @@ const mapRowToTemplateExercise = (row: TemplateExerciseRow): TemplateExercise =>
     targetRpe: row.targetRpe != null ? (row.targetRpe as RPEScale) : undefined,
     restTargetSeconds: row.restTargetSeconds ?? undefined,
     targetWeightKg: row.targetWeightKg ?? undefined,
+    targetDurationSec: row.targetDurationSec ?? undefined,
+    targetDistanceM: row.targetDistanceM ?? undefined,
 });
 
 const mapRowToTemplate = (row: WorkoutTemplateRow, exercises: TemplateExercise[]): WorkoutTemplate => ({
@@ -47,16 +53,26 @@ const mapRowToTemplate = (row: WorkoutTemplateRow, exercises: TemplateExercise[]
     updatedAt: row.updatedAt,
 });
 
-const attachTemplateExercises = async (templateId: string): Promise<TemplateExercise[]> => {
-    const rows = await db.getAllAsync<TemplateExerciseRow>(
+const attachTemplateExercises = (templateId: string): TemplateExercise[] => {
+    const rows = db.getAllSync<TemplateExerciseRow>(
         `SELECT * FROM template_exercises WHERE templateId = ? ORDER BY "order" ASC`,
-        [templateId]
+        [templateId],
     );
     return rows.map(mapRowToTemplateExercise);
 };
 
-export const saveTemplate = async (template: WorkoutTemplate): Promise<void> => {
-    await db.runAsync(
+export function insertTemplate(template: WorkoutTemplate) {
+    if (
+        !template.exercises.length ||
+        !template.exercises.every(
+            (e) =>
+                e.targetRepsMin >= 1 &&
+                (e.targetRepsMax ?? e.targetRepsMin) >= e.targetRepsMin &&
+                e.targetSets >= 1,
+        )
+    )
+        throw new Error('Plan hedeflerini kontrol et.');
+    db.runSync(
         `INSERT INTO workout_templates (id, name, description, primaryMuscleGroups, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?)`,
         [
@@ -66,154 +82,103 @@ export const saveTemplate = async (template: WorkoutTemplate): Promise<void> => 
             JSON.stringify(template.primaryMuscleGroups),
             template.createdAt,
             template.updatedAt,
-        ]
+        ],
     );
 
     for (const ex of template.exercises) {
-        await db.runAsync(
+        db.runSync(
             `INSERT INTO template_exercises
-                (id, templateId, exerciseId, "order", targetSets, targetRepsMin, targetRepsMax, targetRpe, restTargetSeconds, targetWeightKg)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                (id, templateId, exerciseId, "order", targetSets, targetRepsMin, targetRepsMax, targetRpe, restTargetSeconds, targetWeightKg,targetDurationSec,targetDistanceM)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
                 ex.id,
                 template.id,
-                ex.exerciseId,
+                canonicalId(ex.exerciseId),
                 ex.order,
                 ex.targetSets,
                 ex.targetRepsMin,
-                ex.targetRepsMax ?? null,
+                ex.targetRepsMax ?? ex.targetRepsMin,
                 ex.targetRpe ?? null,
                 ex.restTargetSeconds ?? null,
                 ex.targetWeightKg ?? null,
-            ]
+                ex.targetDurationSec ?? null,
+                ex.targetDistanceM ?? null,
+            ],
         );
     }
-};
-
-export const getAllTemplates = async (): Promise<WorkoutTemplate[]> => {
-    const rows = await db.getAllAsync<WorkoutTemplateRow>(
-        `SELECT * FROM workout_templates ORDER BY name ASC`
-    );
-    return Promise.all(
-        rows.map(async (row) => {
-            const exercises = await attachTemplateExercises(row.id);
-            return mapRowToTemplate(row, exercises);
-        })
-    );
-};
-
-export const getTemplateById = async (id: string): Promise<WorkoutTemplate | null> => {
-    const row = await db.getFirstAsync<WorkoutTemplateRow>(
-        `SELECT * FROM workout_templates WHERE id = ?`,
-        [id]
-    );
-    if (!row) return null;
-    const exercises = await attachTemplateExercises(row.id);
-    return mapRowToTemplate(row, exercises);
-};
-
-export const deleteTemplate = async (id: string): Promise<void> => {
-    await db.runAsync(`DELETE FROM workout_templates WHERE id = ?`, [id]);
-};
-
-export const updateTemplate = async (template: WorkoutTemplate): Promise<void> => {
-    await db.runAsync(
-        `UPDATE workout_templates
-         SET name = ?, description = ?, primaryMuscleGroups = ?, updatedAt = ?
-         WHERE id = ?`,
-        [
-            template.name,
-            template.description ?? null,
-            JSON.stringify(template.primaryMuscleGroups),
-            template.updatedAt,
-            template.id,
-        ]
-    );
-
-    await db.runAsync(
-        `DELETE FROM template_exercises WHERE templateId = ?`,
-        [template.id]
-    );
-
-    for (const ex of template.exercises) {
-        await db.runAsync(
-            `INSERT INTO template_exercises
-                (id, templateId, exerciseId, "order", targetSets, targetRepsMin, targetRepsMax, targetRpe, restTargetSeconds, targetWeightKg)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-                Crypto.randomUUID(),
-                template.id,
-                ex.exerciseId,
-                ex.order,
-                ex.targetSets,
-                ex.targetRepsMin,
-                ex.targetRepsMax ?? null,
-                ex.targetRpe ?? null,
-                ex.restTargetSeconds ?? null,
-                ex.targetWeightKg ?? null,
-            ]
-        );
-    }
-};
-
-// Backend returns 'sortOrder' but local uses 'order' — map before saving
-interface BackendTemplateExercise {
-    id: string;
-    exerciseId: string;
-    sortOrder: number;
-    targetSets: number;
-    targetRepsMin: number;
-    targetRepsMax?: number;
-    targetRpe?: number;
-    restTargetSeconds?: number;
-    targetWeightKg?: number;
 }
 
-interface BackendTemplate {
-    id: string;
-    name: string;
-    description?: string;
-    primaryMuscleGroups: string[];
-    exercises: BackendTemplateExercise[];
-    createdAt: string;
-    updatedAt: string;
+export async function getAllTemplates() {
+    const groups = new Map<string, TemplateExercise[]>();
+    for (const row of db.getAllSync<TemplateExerciseRow>(
+        'SELECT * FROM template_exercises ORDER BY templateId,"order",id',
+    )) {
+        const list = groups.get(row.templateId) ?? [];
+        list.push(mapRowToTemplateExercise(row));
+        groups.set(row.templateId, list);
+    }
+    return db
+        .getAllSync<WorkoutTemplateRow>('SELECT * FROM workout_templates ORDER BY name,id')
+        .map((row) => mapRowToTemplate(row, groups.get(row.id) ?? []));
+}
+export async function getTemplateById(id: string) {
+    const row = db.getFirstSync<WorkoutTemplateRow>('SELECT * FROM workout_templates WHERE id=?', id);
+    return row
+        ? { ...mapRowToTemplate(row, attachTemplateExercises(id)), initialUpdatedAt: row.updatedAt }
+        : null;
+}
+export async function saveTemplate(t: WorkoutTemplate) {
+    db.withTransactionSync(() => {
+        insertTemplate(t);
+        enqueue('template', 'create', t.id, t);
+    });
+}
+export async function updateTemplate(t: WorkoutTemplate & { initialUpdatedAt?: string }) {
+    db.withTransactionSync(() => {
+        assertCurrent(t.id, t.initialUpdatedAt);
+        db.runSync('DELETE FROM workout_templates WHERE id=?', t.id);
+        insertTemplate(t);
+        enqueue('template', 'update', t.id, t);
+    });
+}
+function assertCurrent(id: string, initial?: string) {
+    const current = db.getFirstSync<{ updatedAt: string }>(
+        'SELECT updatedAt FROM workout_templates WHERE id=?',
+        id,
+    );
+    if (initial && current?.updatedAt !== initial) throw Error('Plan değişti · Son sürümü açarak tekrar dene.');
+}
+export async function deleteTemplate(id: string, initial?: string) {
+    db.withTransactionSync(() => {
+        assertCurrent(id, initial);
+        erase('template', id);
+    });
 }
 
-export const upsertTemplatesFromBackend = async (templates: BackendTemplate[]): Promise<void> => {
-    for (const t of templates) {
-        const existingById = await db.getFirstAsync<{ id: string }>(
-            'SELECT id FROM workout_templates WHERE id = ?',
-            [t.id]
-        );
-        if (existingById) continue;
-
-        // Also skip if a template with the same name exists locally (local UUID ≠ backend UUID)
-        const existingByName = await db.getFirstAsync<{ id: string }>(
-            'SELECT id FROM workout_templates WHERE name = ?',
-            [t.name]
-        );
-        if (existingByName) continue;
-
-        const mapped: WorkoutTemplate = {
-            id: t.id,
-            name: t.name,
-            description: t.description,
-            primaryMuscleGroups: t.primaryMuscleGroups as MuscleGroup[],
-            createdAt: t.createdAt,
-            updatedAt: t.updatedAt,
-            exercises: t.exercises.map((e) => ({
-                id: e.id,
-                exerciseId: e.exerciseId,
-                order: e.sortOrder,
-                targetSets: e.targetSets,
-                targetRepsMin: e.targetRepsMin,
-                targetRepsMax: e.targetRepsMax,
-                targetRpe: e.targetRpe as RPEScale | undefined,
-                restTargetSeconds: e.restTargetSeconds,
-                targetWeightKg: e.targetWeightKg,
-            })),
-        };
-
-        await saveTemplate(mapped).catch(() => {});
-    }
+export type RemoteTemplate = Omit<WorkoutTemplate, 'exercises'> & {
+    clientId?: string;
+    revision?: number;
+    exercises: (TemplateExercise & { sortOrder: number })[];
 };
+export function applyRemoteTemplate(t: RemoteTemplate) {
+    const id = t.clientId || t.id;
+    const version = mapping('template', id)?.modified;
+    if (isOlder(version, t)) return;
+    db.runSync('DELETE FROM workout_templates WHERE id=?', id);
+    insertTemplate({
+        ...t,
+        id,
+        primaryMuscleGroups: t.primaryMuscleGroups ?? [],
+        exercises: t.exercises.map((e) => ({ ...e, order: e.sortOrder })),
+    });
+    remember('template', id, t.id, versionString(t));
+}
+export async function upsertTemplatesFromBackend(rows: RemoteTemplate[]) {
+    db.withTransactionSync(() => {
+        for (const t of rows) {
+            const id = t.clientId || t.id;
+            if (captureConflict('template', id, t) || blocked('template', id, t.id)) continue;
+            applyRemoteTemplate(t);
+        }
+    });
+}

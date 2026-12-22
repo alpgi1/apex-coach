@@ -1,0 +1,81 @@
+{
+  "PULL-UP": {
+    "success": true,
+    "data": {
+      "id": "3d0e00b0-f353-4c53-a799-d273b3ebe899",
+      "name": "Test",
+      "startTime": "2026-12-22T13:41:40.198Z",
+      "endTime": "2026-12-22T13:41:55.290Z",
+      "volumeKg": 0,
+      "logs": [
+        {
+          "id": "863e4cc7-b0e9-4cd0-8590-aa836ff8f7b3",
+          "exerciseId": "a1000000-0000-0000-0000-000000000007",
+          "exerciseName": "Pull Up",
+          "order": 0,
+          "sets": [
+            {
+              "id": "01e93799-92c3-49fd-87e2-b608d6015498",
+              "setNumber": 1,
+              "weightKg": 0,
+              "reps": 0,
+              "setType": "WORKING",
+              "isCompleted": true
+            }
+          ]
+        }
+      ]
+    },
+    "message": "Workout saved",
+    "timestamp": "2026-12-22T13:48:13.111418070Z"
+  },
+  "DROP": {
+    "success": true,
+    "data": {
+      "id": "73ca3a11-0980-4680-bc31-afb9124dfcca",
+      "name": "Audit",
+      "startTime": "2026-01-12T08:00:00Z",
+      "volumeKg": 120,
+      "averageRpe": 8.0,
+      "logs": [
+        {
+          "id": "bfc92282-8c9d-44f5-b819-fe188666dc82",
+          "exerciseId": "a1000000-0000-0000-0000-000000000037",
+          "exerciseName": "Dumbbell Bench Press",
+          "order": 0,
+          "sets": [
+            {
+              "id": "a286e0f1-5091-42c4-8ad6-ac11f8b8f8db",
+              "setNumber": 1,
+              "weightKg": 5,
+              "reps": 10,
+              "rpe": 4,
+              "setType": "WARMUP",
+              "isCompleted": true
+            },
+            {
+              "id": "3427aaeb-85da-4996-98a3-346c843f585a",
+              "setNumber": 2,
+              "weightKg": 12,
+              "reps": 10,
+              "rpe": 8,
+              "setType": "WORKING",
+              "isCompleted": true
+            },
+            {
+              "id": "f4f8906b-61fb-4180-9b41-cff4d0ffa36c",
+              "setNumber": 3,
+              "weightKg": 8,
+              "reps": 8,
+              "rpe": 9,
+              "setType": "DROP",
+              "isCompleted": true
+            }
+          ]
+        }
+      ]
+    },
+    "message": "Workout saved",
+    "timestamp": "2026-12-22T13:48:13.634065598Z"
+  }
+}

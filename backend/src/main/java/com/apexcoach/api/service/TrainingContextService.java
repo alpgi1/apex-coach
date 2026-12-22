@@ -8,132 +8,110 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
 
+/** One deterministic rendering for the preview and the actual provider payload. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TrainingContextService {
-
     private final WorkoutSessionRepository workoutSessionRepository;
+    private static final int LIMIT = 12000;
+    private static final DateTimeFormatter DATE = DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC);
 
-    private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-            .withZone(ZoneOffset.UTC);
-
-    /**
-     * Detailed context for insights analysis (up to dayRange days, max 20 sessions).
-     */
-    public TrainingContext buildContextSummary(User user, int dayRange) {
-        Instant since = Instant.now().minus(Duration.ofDays(dayRange));
-        List<WorkoutSession> sessions = workoutSessionRepository
-                .findTop20ByUserAndStartTimeAfterOrderByStartTimeDesc(user, since);
-
-        if (sessions.isEmpty()) {
-            return new TrainingContext("No workout data available for the requested period.", 0);
-        }
-
-        return new TrainingContext(formatSessions(sessions, dayRange), sessions.size());
-    }
-
-    /**
-     * Lighter context for chat (last 7 days, max 20 sessions).
-     */
     public TrainingContext buildChatContext(User user) {
-        Instant since = Instant.now().minus(Duration.ofDays(7));
-        List<WorkoutSession> sessions = workoutSessionRepository
-                .findTop20ByUserAndStartTimeAfterOrderByStartTimeDesc(user, since);
-
-        if (sessions.isEmpty()) {
-            return new TrainingContext("No recent workouts in the last 7 days.", 0);
-        }
-
-        return new TrainingContext(formatSessions(sessions, 7), sessions.size());
+        return buildContextSummary(user, 7);
     }
 
-    private String formatSessions(List<WorkoutSession> sessions, int dayRange) {
-        StringBuilder sb = new StringBuilder();
+    public TrainingContext buildContextSummary(User user, int dayRange) {
+        Instant now = Instant.now();
+        var rows = workoutSessionRepository.findTop21ByUserAndStartTimeBetweenOrderByStartTimeDescIdDesc(
+                user, now.minus(Duration.ofDays(dayRange)), now);
+        return formatSessions(rows,dayRange);
+    }
 
-        // Summary header
-        BigDecimal totalVolume = BigDecimal.ZERO;
-        Map<String, Integer> muscleGroupCounts = new HashMap<>();
-
-        for (WorkoutSession session : sessions) {
-            totalVolume = totalVolume.add(session.getVolumeKg());
-            for (ExerciseLog log : session.getLogs()) {
-                String mg = log.getExercise().getPrimaryMuscleGroup().name();
-                muscleGroupCounts.merge(mg, 1, Integer::sum);
+    static TrainingContext formatSessions(List<WorkoutSession> rows, int days) {
+        StringBuilder text=new StringBuilder("Son ").append(days)
+                .append(" gün · Eşitlenmiş seanslar · Isınma hariç");
+        boolean partial=rows.size()>20;
+        int count=0;
+        for (WorkoutSession session: rows.stream().limit(20).toList()) {
+            StringBuilder entry=new StringBuilder("\n\n").append(DATE.format(session.getStartTime()));
+            if (session.getEndTime()!=null) {
+                var duration=Duration.between(session.getStartTime(),session.getEndTime());
+                if (!duration.isNegative()) entry.append(" · Geçen süre ").append(duration.toMinutes()).append(" dk");
             }
-        }
-
-        double weeks = Math.max(dayRange / 7.0, 1.0);
-        double frequency = sessions.size() / weeks;
-
-        sb.append("TRAINING SUMMARY (last ").append(dayRange).append(" days):\n");
-        sb.append("- Total workouts: ").append(sessions.size());
-        sb.append(" | Frequency: ").append(String.format("%.1f", frequency)).append("x/week\n");
-        sb.append("- Total volume: ").append(totalVolume.setScale(0, RoundingMode.HALF_UP)).append(" kg\n");
-
-        if (!muscleGroupCounts.isEmpty()) {
-            sb.append("- Muscle groups: ");
-            muscleGroupCounts.entrySet().stream()
-                    .sorted((a, b) -> b.getValue() - a.getValue())
-                    .forEach(e -> sb.append(e.getKey()).append("(").append(e.getValue()).append(") "));
-            sb.append("\n");
-        }
-
-        sb.append("\nRECENT SESSIONS:\n");
-
-        for (WorkoutSession session : sessions) {
-            String date = DATE_FMT.format(session.getStartTime());
-            String duration = formatDuration(session.getStartTime(), session.getEndTime());
-
-            sb.append("[").append(date).append("] \"").append(session.getName()).append("\"");
-            sb.append(" | ").append(duration);
-            sb.append(" | Vol: ").append(session.getVolumeKg().setScale(0, RoundingMode.HALF_UP)).append("kg");
-
-            if (session.getAverageRpe() != null) {
-                sb.append(" | Avg RPE: ").append(session.getAverageRpe().setScale(1, RoundingMode.HALF_UP));
-            }
-            sb.append("\n");
-
-            for (ExerciseLog log : session.getLogs()) {
-                sb.append("  - ").append(log.getExercise().getName()).append(": ");
-                List<WorkoutSet> workingSets = log.getSets().stream()
-                        .filter(s -> s.getSetType() == SetType.WORKING && s.isCompleted())
-                        .toList();
-
-                if (workingSets.isEmpty()) {
-                    sb.append("no working sets");
-                } else {
-                    for (int i = 0; i < workingSets.size(); i++) {
-                        WorkoutSet set = workingSets.get(i);
-                        if (i > 0) sb.append(", ");
-                        sb.append(set.getWeightKg().setScale(1, RoundingMode.HALF_UP))
-                                .append("kg x").append(set.getReps());
-                        if (set.getRpe() != null) {
-                            sb.append(" @RPE").append(set.getRpe().setScale(1, RoundingMode.HALF_UP));
-                        }
-                    }
+            entry.append(" · Yük hacmi ").append(num(session.getVolumeKg())).append(" kg");
+            boolean cut=false;
+            for (ExerciseLog log:session.getLogs()) {
+                Exercise exercise=log.getExercise();
+                String label=exercise.isCustom() ? "Özel hareket" : exercise.getName();
+                var line=new StringBuilder("\n• ").append(label).append(" (")
+                        .append(exercise.getPrimaryMuscleGroup()).append(") · ");
+                int completed=0;
+                for (WorkoutSet set:log.getSets()) {
+                    if (!set.isCompleted() || (set.getSetType()!=SetType.WORKING && set.getSetType()!=SetType.DROP)) continue;
+                    if (completed++>0) line.append(", ");
+                    appendSet(line,set);
+                    if (text.length()+entry.length()+line.length()>LIMIT-160) {cut=true;break;}
                 }
-                sb.append("\n");
+                if (cut) break;
+                if (completed>0) entry.append(line);
             }
+            if (text.length()+entry.length()>LIMIT-100) {partial=true;break;}
+            text.append(entry);
+            count++;
+            if (cut) {partial=true;break;}
         }
-
-        return sb.toString();
+        if (count==0) text.append("\nBu dönemde eşitlenmiş seans bulunamadı.");
+        if (partial) text.append("\nKısmi özet. Bazı seanslar veya hareketler dışarıda kaldı.");
+        return new TrainingContext(text.toString(),count,partial,digest(text.toString()));
     }
 
-    private String formatDuration(Instant start, Instant end) {
-        if (end == null) return "?min";
-        long minutes = Duration.between(start, end).toMinutes();
-        return minutes + "min";
+    private static void appendSet(StringBuilder out,WorkoutSet set) {
+        SetMetric metric=set.getMetric();
+        if (metric!=null && metric.durationSec()!=null) {
+            out.append(metric.durationSec()).append(" sn");
+            if(metric.rounds()!=null)out.append(" · ").append(metric.rounds()).append(" tur");
+        } else if (metric!=null && metric.assistanceKg()!=null) {
+            out.append(num(metric.assistanceKg())).append(" kg destek");
+        } else if (metric!=null && "body".equals(metric.kind())) {
+            out.append("Vücut ağırlığı");
+            if(set.getWeightKg().signum()>0)out.append(" + ").append(num(set.getWeightKg())).append(" kg");
+        } else {
+            out.append(num(set.getWeightKg())).append(" kg");
+            if(metric!=null && "perHand".equals(metric.loadMode()))out.append("/el");
+            if(metric!=null && "alternating".equals(metric.loadMode()))out.append(" dönüşümlü");
+        }
+        if(metric!=null && metric.leftReps()!=null && metric.rightReps()!=null) {
+            out.append(" × sol ").append(metric.leftReps()).append(", sağ ").append(metric.rightReps());
+        } else if(set.getReps()>0)out.append(" × ").append(set.getReps());
+        if(metric!=null && metric.distanceM()!=null)out.append(" · ").append(num(metric.distanceM())).append(" m");
+        if(set.getRpe()!=null)out.append(" · RPE ").append(num(set.getRpe()));
     }
 
-    public record TrainingContext(String text, int workoutsAnalyzed) {}
+    private static String num(BigDecimal value) {
+        return value==null ? "?" : value.stripTrailingZeros().toPlainString();
+    }
+
+    private static String digest(String text) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    public record TrainingContext(String text, int workoutsAnalyzed, boolean partial, String digest) {}
 }

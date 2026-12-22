@@ -24,9 +24,33 @@ import java.util.UUID;
 @Builder
 public class Exercise {
 
+    @Version
+    private long revision;
+
+    @Column(name = "last_operation")
+    private UUID lastOperation;
+
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    @PrePersist
+    void assignId() {
+        if (id == null) id = UUID.randomUUID();
+    }
+
+    public boolean visibleTo(User user) {
+        return !isCustom || (user != null && user.getId() != null && createdBy != null
+                && user.getId().equals(createdBy.getId()));
+    }
+
+    @Column(nullable = false)
+    private boolean archived;
+
+    @Column(length = 16)
+    private String measurement;
+
+    @Column(name = "load_pattern", length = 16)
+    private String loadPattern;
 
     @Column(nullable = false, length = 100)
     private String name;

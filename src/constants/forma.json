@@ -1,0 +1,12 @@
+{
+    "canvas": "#F8F9FD",
+    "surface": "#FFFFFF",
+    "soft": "#F0F2F9",
+    "line": "#E4E7F1",
+    "ink": "#181C32",
+    "muted": "#606981",
+    "brand": "#4053DF",
+    "tint": "#EAEDFF",
+    "positive": "#08785E",
+    "negative": "#C73541"
+}

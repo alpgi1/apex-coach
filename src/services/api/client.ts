@@ -1,33 +1,53 @@
 import { useAuthStore } from '../../store/authStore';
 
-const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL!;
-
-type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
-
-export const apiRequest = async <T>(
-    method: HttpMethod,
+const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
+const active = new Set<AbortController>();
+export function cancelRequests() {
+    for (const controller of active) controller.abort();
+}
+export class HttpError extends Error {
+    constructor(public status: number) {
+        super('HTTP ' + status);
+    }
+}
+export async function apiRequest<T>(
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
     path: string,
-    body?: unknown
-): Promise<T> => {
-    const token = useAuthStore.getState().session?.access_token;
-
-    const res = await fetch(`${BASE_URL}${path}`, {
-        method,
-        headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-
-    if (!res.ok) {
-        const text = await res.text().catch(() => res.status.toString());
-        throw new Error(`${method} ${path} → ${res.status}: ${text}`);
+    body?: unknown,
+    options?: { expectReceipt?: boolean; requestId?: string },
+): Promise<T> {
+    const session = useAuthStore.getState().session;
+    if (!session || !BASE_URL) throw new Error('Sunucuya bağlanılamadı');
+    const account = session.user.id;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    active.add(controller);
+    try {
+        const res = await fetch(BASE_URL + path, {
+            method,
+            signal: controller.signal,
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: 'Bearer ' + session.access_token,
+                ...(options?.requestId ? { 'Idempotency-Key': options.requestId } : {}),
+            },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        if (controller.signal.aborted || account !== useAuthStore.getState().session?.user.id)
+            throw new Error('Oturum değişti');
+        if (!res.ok) {
+            if (res.status === 423 && res.headers?.get('X-Apex-Account') === 'closed')
+                useAuthStore.getState().lockAccount(account, 'PENDING');
+            throw new HttpError(res.status);
+        }
+        if (options?.expectReceipt && res.status !== 204 && res.status !== 202) throw new HttpError(res.status);
+        const data = res.status === 204 ? '' : await res.text();
+        if (controller.signal.aborted || account !== useAuthStore.getState().session?.user.id)
+            throw new Error('Oturum değişti');
+        if (options?.expectReceipt && res.status === 202 && !data) throw new Error('Silme doğrulanamadı');
+        return data ? JSON.parse(data) : (undefined as T);
+    } finally {
+        clearTimeout(timeout);
+        active.delete(controller);
     }
-
-    if (res.status === 204 || res.headers.get('content-length') === '0') {
-        return undefined as T;
-    }
-
-    return res.json() as Promise<T>;
-};
+}

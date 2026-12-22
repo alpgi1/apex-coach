@@ -1,581 +1,375 @@
+import { activitySummary, measurementSummary } from '../../src/utils/setEntry';
+import { syncNow, useSync } from '../../src/services/sync';
+import { useWorkoutStore } from '../../src/store/workoutStore';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-} from 'react-native-reanimated';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
-import StreakWidget from '../../src/components/dashboard/StreakWidget';
-import SkeletonBox from '../../src/components/ui/SkeletonBox';
-
+import { weekOf, WeekPicker, WeekSummary } from '../../src/components/dashboard/TrainingWeek';
 import StartWorkoutModal from '../../src/components/workout/StartWorkoutModal';
+import { Photos } from '../../src/constants/photos';
+import { Colors as C } from '../../src/constants/theme';
 import { useWorkoutSession } from '../../src/hooks/useWorkoutSession';
 import { computeInsights, Insight } from '../../src/services/analytics/computeInsights';
 import { getAllExercises } from '../../src/services/storage/exerciseStorage';
-import { calculateStreak, StreakResult } from '../../src/services/storage/streakStorage';
-import { getWorkoutHistory, deleteWorkoutSession } from '../../src/services/storage/workoutStorage';
-import { deleteWorkoutFromBackend } from '../../src/services/api/workoutApi';
+import { calculateStreak } from '../../src/services/storage/streakStorage';
+import { getAllTemplates, getTemplateById } from '../../src/services/storage/templateStorage';
+import { getWorkoutWindow, deleteWorkoutSession } from '../../src/services/storage/workoutStorage';
 import { useUserStore } from '../../src/store/userStore';
-import { ExerciseMetadata } from '../../src/types/exercise.types';
 import { WorkoutSession, WorkoutTemplate } from '../../src/types/workout.types';
-import { formatDateShort, isSameDay, isToday } from '../../src/utils/formatters';
-
-/* ────────────────────── week calendar helpers ────────────────────── */
-
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-
-const getWeekDays = (): Date[] => {
-  const now = new Date();
-  const dayOfWeek = now.getDay();
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + mondayOffset);
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return d;
-  });
-};
-
-const hasWorkoutOnDate = (date: Date, sessions: WorkoutSession[]): boolean =>
-  sessions.some((s) => isSameDay(new Date(s.startTime), date));
-
-/* ──────────────────────── main screen ────────────────────────────── */
+import { formatVolume, isSameDay, isToday } from '../../src/utils/formatters';
 
 export default function DashboardScreen() {
-  const router = useRouter();
-  const { name } = useUserStore();
-  const { startWorkout, addExercise, addEmptySets } = useWorkoutSession();
+    const unit = useUserStore((s) => s.weightUnit);
+    const router = useRouter();
+    const sync = useSync();
+    const { name, profilePhoto, targetRIR } = useUserStore();
+    const { isWorkoutActive, activeSession, startWorkout } = useWorkoutSession();
+    const [visible, setVisible] = useState(false);
+    const [history, setHistory] = useState<WorkoutSession[]>([]);
+    const [insights, setInsights] = useState<Insight[]>([]);
+    const [dismissed, setDismissed] = useState<string[]>([]);
+    const [streak, setStreak] = useState(0);
+    const [plans, setPlans] = useState<WorkoutTemplate[]>([]);
+    const [date, setDate] = useState(() => new Date());
+    const [error, setError] = useState(false);
+    const historyRevision = useWorkoutStore((state) => state.historyRevision);
+    const [revision, setRevision] = useState(0);
 
-  const { targetRIR } = useUserStore();
-  const [isStartModalVisible, setIsStartModalVisible] = useState<boolean>(false);
-  const [history, setHistory] = useState<WorkoutSession[]>([]);
-  const [insights, setInsights] = useState<Insight[]>([]);
-  const [dismissedInsights, setDismissedInsights] = useState<Set<string>>(new Set());
-  const [streak, setStreak] = useState<StreakResult | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
-
-  /* ── start button pulse ────────────────────────────── */
-  const pulseScale = useSharedValue(1);
-  useEffect(() => {
-    pulseScale.value = withRepeat(
-      withSequence(
-        withTiming(1.025, { duration: 1200 }),
-        withTiming(1, { duration: 1200 }),
-      ),
-      -1, // infinite
-      true, // reverse — creates seamless back-and-forth
+    useFocusEffect(
+        useCallback(() => {
+            let current = true;
+            Promise.all([getWorkoutWindow(date), getAllExercises(), calculateStreak(), getAllTemplates()])
+                .then(([sessions, exercises, status, templates]) => {
+                    if (!current) return;
+                    setHistory(sessions);
+                    setPlans(templates);
+                    setStreak(status.currentStreak);
+                    setInsights(
+                        computeInsights(
+                            sessions,
+                            new Map(exercises.map((e) => [e.id, e])),
+                            10 - targetRIR,
+                            unit,
+                        ),
+                    );
+                    setError(false);
+                })
+                .catch(() => {
+                    if (current) setError(true);
+                });
+            return () => {
+                current = false;
+            };
+        }, [targetRIR, revision, historyRevision, date, unit]),
     );
-  }, []);
-  const pulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulseScale.value }],
-  }));
 
-  useFocusEffect(
-    useCallback(() => {
-      const loadHistory = async () => {
-        try {
-          setIsLoading(true);
-          const [data, exercises, streakResult] = await Promise.all([
-            getWorkoutHistory(),
-            getAllExercises(),
-            calculateStreak(),
-          ]);
-          setHistory(data);
-          setStreak(streakResult);
-
-          // Compute training insights
-          const exerciseMap = new Map<string, ExerciseMetadata>();
-          for (const ex of exercises) exerciseMap.set(ex.id, ex);
-          const targetRpe = 10 - targetRIR;
-          setInsights(computeInsights(data, exerciseMap, targetRpe));
-        } catch (error) {
-          console.error('Failed to load workout history:', error);
-        } finally {
-          setIsLoading(false);
+    const week = useMemo(() => weekOf(date, history), [date, history]);
+    const today = isToday(date);
+    const selected = history.filter((s) => isSameDay(date, new Date(s.startTime)));
+    const rows = today ? history.slice(0, 3) : selected;
+    const active = isWorkoutActive ? activeSession : null;
+    const firstName = name.trim().split(/\s+/)[0];
+    const openStats = () => router.push('/(tabs)/analyse');
+    const start = async (label: string, template?: WorkoutTemplate) => {
+        if (template) {
+            const current = await getTemplateById(template.id).catch(() => null);
+            if (current?.updatedAt !== template.updatedAt) {
+                Alert.alert('Plan değişti', 'Son sürümü görmek için planı yeniden aç.');
+                setRevision((v) => v + 1);
+                return;
+            }
         }
-      };
-      loadHistory();
-    }, [])
-  );
+        if (!useWorkoutStore.getState().isWorkoutActive) {
+            if (!startWorkout(label, template)) return;
+        }
+        router.navigate('/(tabs)/workout');
+    };
+    const remove = (id: string) =>
+        Alert.alert('Antrenmanı sil', 'Bu antrenman geçmişinden silinsin mi?', [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+                text: 'Sil',
+                style: 'destructive',
+                onPress: async () => {
+                    try {
+                        await deleteWorkoutSession(id);
+                        setHistory((items) => items.filter((s) => s.id !== id));
+                        setRevision((v) => v + 1);
+                    } catch {
+                        Alert.alert('Kayıt silinemedi');
+                    }
+                },
+            },
+        ]);
 
-  const handleWorkoutStart = async (workoutName: string, template?: WorkoutTemplate) => {
-    startWorkout(workoutName);
-    if (template) {
-      for (const te of template.exercises) {
-        const logId = addExercise(te.exerciseId);
-        addEmptySets(logId, te.targetSets, te.targetWeightKg);
-      }
-    }
-    router.push('/(tabs)/workout');
-  };
+    const hero = active
+        ? {
+              label: 'DEVAM EDİYOR',
+              title: active.name,
+              sub: active.logs.length + ' hareket',
+              action: 'Devam et',
+              press: () => router.navigate('/(tabs)/workout'),
+          }
+        : today
+          ? {
+                label: 'BUGÜN',
+                title: 'Antrenman',
+                sub: plans.length ? plans.length + ' kayıtlı plan' : 'Hareketlerini kendin seç.',
+                action: 'Başla',
+                press: () => setVisible(true),
+            }
+          : {
+                label: date
+                    .toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })
+                    .toLocaleUpperCase('tr-TR'),
+                title: selected.length ? selected[0].name : date < new Date() ? 'Kayıt yok' : 'Planlarım',
+                sub: selected.length
+                    ? selected.length + ' antrenman'
+                    : date < new Date()
+                      ? 'Bu gün için kayıt bulunamadı.'
+                      : 'Kayıtlı planlarını incele.',
+                action: selected.length ? 'İncele' : date < new Date() ? 'Bugüne dön' : 'Planlara git',
+                press: () =>
+                    selected.length
+                        ? router.push(`/workout/${selected[0].id}`)
+                        : date < new Date()
+                          ? setDate(new Date())
+                          : router.navigate('/(tabs)/workout'),
+            };
 
-  const handleDeleteSession = (id: string) => {
-    Alert.alert('Delete Workout', 'Are you sure you want to delete this workout?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete', style: 'destructive',
-        onPress: async () => {
-          await deleteWorkoutSession(id).catch(() => {});
-          setHistory((prev) => prev.filter((s) => s.id !== id));
-          deleteWorkoutFromBackend(id).catch(() => {});
-        },
-      },
-    ]);
-  };
-
-  const lastWorkout = history.length > 0 ? history[0] : null;
-  const recentSessions = history.slice(0, 3);
-  const weekDays = useMemo(() => getWeekDays(), []);
-  const now = useMemo(() => new Date(), []);
-
-  const getRpeColor = (rpe: number | null): string => {
-    if (!rpe) return 'bg-gray-500';
-    if (rpe <= 7) return 'bg-[#34C759]';
-    if (rpe <= 8.5) return 'bg-[#FFD60A]';
-    return 'bg-[#FF3131]';
-  };
-
-  const calculateDuration = (start: string, end: string | null): string => {
-    if (!end) return 'Active';
-    const diffMs = new Date(end).getTime() - new Date(start).getTime();
-    return `${Math.round(diffMs / 60000)}m`;
-  };
-
-  if (isLoading) {
     return (
-      <View style={styles.root}>
-        <AnimatedBackground />
-        <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-          <ScrollView className="flex-1 px-4" scrollEnabled={false} contentContainerStyle={{ paddingBottom: 110 }}>
-            {/* Header */}
-            <View className="flex-row justify-between items-center mt-6 mb-8">
-              <View>
-                <SkeletonBox width={80} height={12} borderRadius={6} style={{ marginBottom: 8 }} />
-                <SkeletonBox width={150} height={30} borderRadius={8} />
-              </View>
-            </View>
-            {/* Week calendar */}
-            <SkeletonBox height={72} borderRadius={16} style={{ marginBottom: 16 }} />
-            {/* Streak widget */}
-            <SkeletonBox height={60} borderRadius={16} style={{ marginBottom: 24 }} />
-            {/* Hero card */}
-            <SkeletonBox height={160} borderRadius={20} style={{ marginBottom: 16 }} />
-            {/* Start button */}
-            <SkeletonBox height={56} borderRadius={999} style={{ marginBottom: 40 }} />
-            {/* Recent sessions */}
-            <SkeletonBox height={72} borderRadius={20} style={{ marginBottom: 12 }} />
-            <SkeletonBox height={72} borderRadius={20} style={{ marginBottom: 12 }} />
-            <SkeletonBox height={72} borderRadius={20} style={{ marginBottom: 12 }} />
-          </ScrollView>
-        </SafeAreaView>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.root}>
-      {/* ── BACKGROUND MESH ─────────────────────────────── */}
-      <AnimatedBackground />
-
-      {/* ── CONTENT ─────────────────────────────────────── */}
-      <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-        <ScrollView
-          className="flex-1 px-4"
-          contentContainerStyle={{ paddingBottom: 110 }}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* SECTION 1 — HEADER */}
-          <View className="flex-row justify-between items-center mt-6 mb-8">
-            <View>
-              <Text style={styles.welcomeLabel}>Welcome back</Text>
-              <Text className="text-white text-3xl font-outfit-bold">
-                {name || 'Lifter'}
-              </Text>
-            </View>
-            <View style={{ width: 40 }} />
-          </View>
-
-          {/* SECTION 1.5 — WEEKLY CALENDAR */}
-          <View style={styles.weekCard} className="flex-row justify-between px-3 py-3 mb-4">
-            {weekDays.map((day, idx) => {
-              const today = isToday(day);
-              const worked = hasWorkoutOnDate(day, history);
-              const isPast = day < now && !today;
-              return (
-                <View key={idx} className="items-center flex-1">
-                  <Text className={`text-[10px] font-outfit-semibold mb-1 ${today ? 'text-[#FF6000]' : isPast ? 'text-white/35' : 'text-white/50'}`}>
-                    {DAY_NAMES[idx]}
-                  </Text>
-                  {today ? (
-                    <View style={styles.todayCircle}>
-                      <Text className="text-white text-sm font-outfit-bold">{day.getDate()}</Text>
+        <SafeAreaView edges={['top']} style={styles.root}>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.page}>
+                <View style={styles.row}>
+                    <Text style={styles.hello} numberOfLines={1} adjustsFontSizeToFit>
+                        {firstName ? 'Merhaba, ' + firstName : 'Merhaba'}
+                    </Text>
+                    <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Profil"
+                        style={styles.avatar}
+                        onPress={() => router.navigate('/(tabs)/profile')}
+                    >
+                        {profilePhoto ? (
+                            <Image source={{ uri: profilePhoto }} style={StyleSheet.absoluteFill} />
+                        ) : (
+                            <Text style={styles.initial}>
+                                {firstName.charAt(0).toLocaleUpperCase('tr-TR') || 'A'}
+                            </Text>
+                        )}
+                    </Pressable>
+                </View>
+                <WeekPicker date={date} week={week} onChange={setDate} />
+                {error && (
+                    <Pressable style={styles.card} onPress={() => setRevision((v) => v + 1)}>
+                        <Text style={styles.link}>Geçmiş yüklenemedi. Tekrar dene.</Text>
+                    </Pressable>
+                )}
+                {(sync.pending > 0 || sync.failed) && (
+                    <Pressable onPress={syncNow} style={[styles.card, { marginTop: 0, marginBottom: 12 }]}>
+                        <Text style={styles.link}>
+                            {sync.busy ? 'Eşitleniyor…' : sync.failed ? 'Eşitlemeyi tekrar dene' : 'Eşitle'} ·{' '}
+                            {sync.pending} bekleyen işlem
+                        </Text>
+                        <Text style={styles.detail}>
+                            Son güncelleme{' '}
+                            {sync.last ? new Date(sync.last).toLocaleString('tr-TR') : 'henüz yok'}
+                        </Text>
+                    </Pressable>
+                )}
+                <View style={styles.hero}>
+                    <Image source={Photos.row} style={styles.photo} resizeMode="cover" accessible={false} />
+                    <LinearGradient
+                        colors={['#EEF0FF', '#E9EDFF', '#DFE6FF8A', '#4053DF0A']}
+                        locations={[0, 0.401, 0.57, 0.86]}
+                        start={{ x: 0, y: 0.48 }}
+                        end={{ x: 1, y: 0.52 }}
+                        style={StyleSheet.absoluteFill}
+                    />
+                    <View style={styles.heroText}>
+                        <Text style={styles.eyebrow}>{hero.label}</Text>
+                        <Text numberOfLines={2} adjustsFontSizeToFit style={styles.heroTitle}>
+                            {hero.title}
+                        </Text>
+                        <Text style={styles.subtitle}>{hero.sub}</Text>
                     </View>
-                  ) : (
-                    <Text className={`text-sm font-outfit-semibold ${isPast ? 'text-white/35' : 'text-white/50'}`}>
-                      {day.getDate()}
-                    </Text>
-                  )}
-                  {worked ? (
-                    <View style={styles.workoutDot} />
-                  ) : (
-                    <View style={{ width: 6, height: 6, marginTop: 4 }} />
-                  )}
+                    <Pressable accessibilityRole="button" onPress={hero.press} style={styles.start}>
+                        <Ionicons
+                            name={today || active ? 'play' : 'arrow-forward'}
+                            size={15}
+                            color={C.surface}
+                        />
+                        <Text style={styles.startText}>{hero.action}</Text>
+                    </Pressable>
                 </View>
-              );
-            })}
-          </View>
-
-          {/* SECTION 1.7 — STREAK WIDGET */}
-          {streak && <StreakWidget streak={streak} />}
-
-          {/* SECTION 2 — HERO CARD */}
-          <View style={styles.card} className="p-4 w-full mb-6">
-            <View className="self-start flex-row items-center bg-[#FF6000]/20 border border-[#FF6000]/40 rounded-full px-2 py-1 mb-3">
-              <View style={{
-                width: 6, height: 6, borderRadius: 3,
-                backgroundColor: '#FF6000', marginRight: 6
-              }} />
-              <Text className="text-[#FF6000] text-[10px] font-outfit-bold tracking-widest uppercase">
-                Last Workout
-              </Text>
-            </View>
-
-            {lastWorkout ? (
-              <>
-                <Text className="text-white text-2xl font-outfit-bold mb-1">
-                  {lastWorkout.name}
-                </Text>
-                <Text style={styles.mutedText} className="text-sm mb-4">
-                  {formatDateShort(lastWorkout.startTime)} • Duration:{' '}
-                  {calculateDuration(lastWorkout.startTime, lastWorkout.endTime)}
-                </Text>
-
-                <View style={styles.divider} className="w-full mb-4" />
-
-                <View className="flex-row justify-between pr-4">
-                  <View>
-                    <Text style={{color:'#FF6000'}} className=" text-xl font-outfit-bold">
-                      {lastWorkout.volumeKg.toLocaleString()}
+                <View style={styles.heading}>
+                    <Text style={styles.title}>
+                        {week.some((d) => isToday(d.day)) ? 'Bu hafta' : 'Seçilen hafta'}
                     </Text>
-                    <Text style={styles.statLabel}>Total Volume</Text>
-                  </View>
-                  <View>
-                    <Text style={{color:'#FF6000'}} className="text-xl font-outfit-bold">
-                      {lastWorkout.averageRPE?.toFixed(1) || '-'}
-                    </Text>
-                    <Text style={styles.statLabel}>Avg RPE</Text>
-                  </View>
-                  <View>
-                    <Text style={{color:'#FF6000'}} className="text-xl font-outfit-bold">
-                      {lastWorkout.logs.reduce((total, log) => total + log.sets.length, 0)}
-                    </Text>
-                    <Text style={styles.statLabel}>Sets</Text>
-                  </View>
+                    <Pressable
+                        onPress={openStats}
+                        accessibilityRole="button"
+                        style={{ minHeight: 48, justifyContent: 'center' }}
+                    >
+                        <Text style={styles.link}>Gelişim ›</Text>
+                    </Pressable>
                 </View>
-              </>
-            ) : (
-              <Text style={styles.mutedText} className="py-4 text-center">
-                No workouts yet. Stop reading, start lifting.
-              </Text>
-            )}
-          </View>
-
-          {/* SECTION 3 — START WORKOUT BUTTON */}
-          <Animated.View style={[styles.startButton, pulseStyle]}>
-            <Pressable
-              onPress={() => setIsStartModalVisible(true)}
-              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%' }}
-            >
-              <Ionicons name="play" size={18} color="white" style={{ marginRight: 8 }} />
-              <Text className="text-white font-outfit-bold text-lg">Start Workout</Text>
-            </Pressable>
-          </Animated.View>
-
-          {/* SECTION 3.5 — TRAINING INSIGHTS */}
-          {insights.filter((i) => !dismissedInsights.has(i.id)).length > 0 && (
-            <View className="mb-6">
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, marginLeft: 4 }}>
-                <Text className="text-white text-base font-outfit-bold">
-                  Training Intelligence
-                </Text>
-                <Pressable onPress={() => router.push('/(tabs)/coach')}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <Ionicons name="sparkles" size={14} color="#00C9A7" />
-                    <Text style={{ color: '#00C9A7', fontSize: 12, fontFamily: 'Outfit_600SemiBold', marginLeft: 4 }}>
-                      Ask AI
-                    </Text>
-                  </View>
+                <WeekSummary week={week} onPress={openStats} />
+                <Pressable style={[styles.card, styles.row]} onPress={() => router.navigate('/(tabs)/coach')}>
+                    <View style={styles.icon}>
+                        <Ionicons name="sparkles" size={22} color={C.brand} />
+                    </View>
+                    <View style={styles.flex}>
+                        <Text style={styles.name}>Apex Koç</Text>
+                        <Text style={styles.detail}>Antrenmanını birlikte değerlendir.</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={C.muted} />
                 </Pressable>
-              </View>
-              {insights
-                .filter((i) => !dismissedInsights.has(i.id))
-                .map((insight) => {
-                  const color =
-                    insight.severity === 'warning' ? '#FF453A'
-                      : insight.severity === 'success' ? '#FFB800'
-                      : '#4A9EFF';
-                  return (
-                    <View key={insight.id} style={[
-                      styles.insightCard,
-                      insight.severity === 'warning' ? styles.insight_warning
-                        : insight.severity === 'success' ? styles.insight_success
-                        : styles.insight_info,
-                    ]}>
-                      <View style={[styles.insightIconWrap, { backgroundColor: `${color}15` }]}>
-                        <Ionicons name={insight.icon as any} size={18} color={color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.insightTitle, { color }]}>
-                          {insight.title}
-                        </Text>
-                        <Text style={styles.insightMessage}>
-                          {insight.message}
-                        </Text>
-                      </View>
-                      <Pressable
-                        onPress={() => setDismissedInsights((prev) => new Set(prev).add(insight.id))}
-                        hitSlop={8}
-                        style={styles.insightDismiss}
-                      >
-                        <Ionicons name="close" size={14} color="rgba(255,255,255,0.35)" />
-                      </Pressable>
-                    </View>
-                  );
-                })}
-            </View>
-          )}
-
-          {/* SECTION 4 — RECENT SESSIONS */}
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-white text-xl font-outfit-bold">Recent Sessions</Text>
-            <TouchableOpacity onPress={() => router.push('/analyse')}>
-              <Text className="text-[#FF6000] font-outfit-semibold">View All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {recentSessions.length > 0 ? (
-            recentSessions.map((session) => (
-              <TouchableOpacity
-                key={session.id}
-                onPress={() => router.push(`/workout/${session.id}`)}
-                style={styles.sessionCard}
-                className="p-4 mb-3 flex-row items-center justify-between"
-              >
-                <View className="flex-row items-center">
-                  <View style={styles.sessionIcon} className="mr-4">
-                    <Ionicons name="barbell" size={22} color="#FF6000" />
-                  </View>
-                  <View>
-                    <Text className="text-white font-outfit-semibold text-base mb-1">
-                      {session.name}
-                    </Text>
-                    <Text style={styles.mutedText} className="text-xs">
-                      {formatDateShort(session.startTime)} •{' '}
-                      {calculateDuration(session.startTime, session.endTime)}
-                    </Text>
-                  </View>
+                {!!streak && <Text style={styles.streak}>Antrenman serin · {streak} hafta</Text>}
+                {insights
+                    .filter((i) => !dismissed.includes(i.id))
+                    .map((i) => (
+                        <View style={[styles.row, styles.card]} key={i.id}>
+                            <View style={styles.flex}>
+                                <Text style={styles.name}>{i.title}</Text>
+                                <Text style={styles.detail}>{i.message}</Text>
+                            </View>
+                            <Pressable
+                                accessibilityLabel="Öneriyi gizle"
+                                accessibilityRole="button"
+                                style={styles.iconButton}
+                                onPress={() => setDismissed((ids) => [...ids, i.id])}
+                            >
+                                <Ionicons name="close" size={19} color={C.muted} />
+                            </Pressable>
+                        </View>
+                    ))}
+                <View style={styles.heading}>
+                    <Text style={styles.title}>{today ? 'Son antrenmanlar' : 'Günün kayıtları'}</Text>
+                    {today && (
+                        <Pressable
+                            onPress={openStats}
+                            accessibilityRole="button"
+                            style={{ minHeight: 48, justifyContent: 'center' }}
+                        >
+                            <Text style={styles.link}>Tümü ›</Text>
+                        </Pressable>
+                    )}
                 </View>
-
-                <View className="flex-row items-center">
-                  {session.averageRPE && (
-                    <View className={`px-2 py-1 rounded-full mr-3 ${getRpeColor(session.averageRPE)}`}>
-                      <Text className="text-[#1A1A1A] text-[10px] font-outfit-bold">
-                        RPE {session.averageRPE.toFixed(1)}
-                      </Text>
+                {rows.length === 0 && <Text style={styles.detail}>Bu dönem için antrenman kaydı yok.</Text>}
+                {rows.map((s) => (
+                    <View style={[styles.card, styles.row]} key={s.id}>
+                        <Pressable style={styles.flex} onPress={() => router.push(`/workout/${s.id}`)}>
+                            <Text style={styles.name} numberOfLines={1}>
+                                {s.name}
+                            </Text>
+                            <Text style={styles.detail}>
+                                {new Date(s.startTime).toLocaleDateString('tr-TR')} ·{' '}
+                                {s.logs.reduce((n, l) => n + l.sets.filter((x) => x.isCompleted).length, 0)} set
+                                · {activitySummary(s, unit)}
+                            </Text>
+                        </Pressable>
+                        <Pressable
+                            accessibilityLabel={s.name + ' kaydını sil'}
+                            onPress={() => remove(s.id)}
+                            accessibilityRole="button"
+                            style={styles.iconButton}
+                        >
+                            <Ionicons name="trash-outline" size={19} color={C.negative} />
+                        </Pressable>
                     </View>
-                  )}
-                  <Pressable
-                    onPress={(e) => { e.stopPropagation(); handleDeleteSession(session.id); }}
-                    hitSlop={8}
-                    style={styles.deleteBtn}
-                  >
-                    <Ionicons name="trash-outline" size={16} color="#FF453A" />
-                  </Pressable>
-                </View>
-              </TouchableOpacity>
-            ))
-          ) : (
-            <Text style={styles.mutedText} className="text-center mt-4">
-              Complete a workout to see history.
-            </Text>
-          )}
-        </ScrollView>
-      </SafeAreaView>
-
-      <StartWorkoutModal
-        isVisible={isStartModalVisible}
-        onClose={() => setIsStartModalVisible(false)}
-        onStart={handleWorkoutStart}
-      />
-    </View>
-  );
+                ))}
+            </ScrollView>
+            <StartWorkoutModal isVisible={visible} onClose={() => setVisible(false)} onStart={start} />
+        </SafeAreaView>
+    );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#0A0A0A',
-  },
-  welcomeLabel: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 4,
-  },
-  iconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  card: {
-    backgroundColor: 'rgba(255,255,255,0.09)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderRadius: 20,
-    borderTopColor: 'rgba(255,96,0,0.5)',
-    borderTopWidth: 1,
-    borderLeftColor: 'rgba(255,255,255,0.12)',
-    borderRightColor: 'rgba(255,255,255,0.12)',
-    borderBottomColor: 'rgba(255,255,255,0.12)',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  mutedText: {
-    color: 'rgba(255,255,255,0.5)',
-  },
-  statLabel: {
-    color: 'rgba(255,255,255,0.5)',
-    fontSize: 10,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    marginTop: 4,
-    letterSpacing: 0.5,
-  },
-  startButton: {
-    width: '100%',
-    backgroundColor: '#FF6000',
-    height: 56,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    marginBottom: 40,
-    shadowColor: '#FF6000',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-    elevation: 12,
-  },
-  sessionCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 20,
-  },
-  sessionIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,96,0,0.15)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,69,58,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 4,
-  },
-  weekCard: {
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 16,
-  },
-  todayCircle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#FF6000',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  workoutDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#FF6000',
-    marginTop: 4,
-  },
-  insightCard: {
-    flexDirection: 'row' as const,
-    alignItems: 'flex-start' as const,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    marginBottom: 8,
-  },
-  insight_warning: {
-    backgroundColor: 'rgba(255,69,58,0.08)',
-    borderColor: 'rgba(255,69,58,0.2)',
-  },
-  insight_success: {
-    backgroundColor: 'rgba(255,184,0,0.08)',
-    borderColor: 'rgba(255,184,0,0.2)',
-  },
-  insight_info: {
-    backgroundColor: 'rgba(74,158,255,0.08)',
-    borderColor: 'rgba(74,158,255,0.2)',
-  },
-  insightDismiss: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginLeft: 8,
-  },
-  insightIconWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center' as const,
-    justifyContent: 'center' as const,
-    marginRight: 12,
-    marginTop: 2,
-  },
-  insightTitle: {
-    fontSize: 13,
-    fontWeight: '700' as const,
-    marginBottom: 3,
-  },
-  insightMessage: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.6)',
-    lineHeight: 17,
-  },
+    root: { flex: 1, backgroundColor: C.canvas },
+    page: {
+        paddingHorizontal: 20,
+        paddingTop: 18,
+        paddingBottom: 32,
+        maxWidth: 660,
+        width: '100%',
+        alignSelf: 'center',
+    },
+    flex: { flex: 1 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+    hello: { flex: 1, fontFamily: 'Outfit_700Bold', fontSize: 30, letterSpacing: -1.1, color: C.ink },
+    iconButton: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    avatar: {
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        backgroundColor: '#E0E5FF',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+    },
+    initial: { fontSize: 19, fontFamily: 'Outfit_700Bold', color: C.brand },
+    hero: {
+        backgroundColor: C.tint,
+        borderRadius: 26,
+        overflow: 'hidden',
+        padding: 22,
+        minHeight: 208,
+        justifyContent: 'space-between',
+        gap: 20,
+    },
+    photo: { width: '63%', height: '100%', position: 'absolute', top: 0, right: 0 },
+    heroText: { width: '59%' },
+    eyebrow: { color: '#3547BC', fontFamily: 'Outfit_700Bold', fontSize: 11, letterSpacing: 1.2 },
+    heroTitle: {
+        color: '#131B46',
+        fontSize: 30,
+        letterSpacing: -1,
+        fontFamily: 'Outfit_700Bold',
+        marginTop: 7,
+    },
+    subtitle: { fontFamily: 'Outfit_500Medium', color: '#404B70', fontSize: 13, marginTop: 4 },
+    start: {
+        borderRadius: 28,
+        minHeight: 48,
+        backgroundColor: C.brand,
+        paddingHorizontal: 23,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 9,
+        alignSelf: 'flex-start',
+    },
+    startText: { color: C.surface, fontFamily: 'Outfit_600SemiBold', fontSize: 16 },
+    heading: {
+        marginTop: 21,
+        marginBottom: 12,
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexDirection: 'row',
+    },
+    title: { fontFamily: 'Outfit_700Bold', fontSize: 21, letterSpacing: -0.6, color: C.ink },
+    link: { fontSize: 14, fontFamily: 'Outfit_600SemiBold', color: C.brand },
+    name: { fontFamily: 'Outfit_600SemiBold', fontSize: 16, color: C.ink },
+    detail: { color: C.muted, fontSize: 13, marginTop: 3, lineHeight: 18 },
+    card: {
+        borderRadius: 21,
+        padding: 15,
+        marginTop: 12,
+        backgroundColor: C.surface,
+        borderColor: C.line,
+        borderWidth: 1,
+    },
+    icon: {
+        backgroundColor: C.tint,
+        width: 44,
+        height: 44,
+        borderRadius: 15,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    streak: { color: C.muted, fontSize: 13, marginTop: 14 },
 });

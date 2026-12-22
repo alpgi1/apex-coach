@@ -16,8 +16,10 @@ public record CreateExerciseLogRequest(
 
         @Size(max = 2000, message = "Notes must be at most 2000 characters")
         String notes,
+        @Size(max = 2000) String planTarget,
+        @Size(max = 40) String station,
 
         @NotEmpty(message = "Each exercise must have at least one set")
         @Valid
-        List<CreateWorkoutSetRequest> sets
+        List<@NotNull CreateWorkoutSetRequest> sets
 ) {}

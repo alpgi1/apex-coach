@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import { useEffect, useRef } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text } from 'react-native';
 import AnimatedBackground from './AnimatedBackground';
@@ -36,27 +37,28 @@ export default function AppSplashScreen({ onPress }: Props) {
                     Animated.delay(delay),
                     Animated.timing(dot, { toValue: 1, duration: 400, useNativeDriver: true }),
                     Animated.timing(dot, { toValue: 0.3, duration: 400, useNativeDriver: true }),
-                ])
+                ]),
             );
 
         const d1 = pulse(dotOpacity1, 0);
         const d2 = pulse(dotOpacity2, 160);
         const d3 = pulse(dotOpacity3, 320);
-        d1.start(); d2.start(); d3.start();
+        d1.start();
+        d2.start();
+        d3.start();
 
-        return () => { d1.stop(); d2.stop(); d3.stop(); };
+        return () => {
+            d1.stop();
+            d2.stop();
+            d3.stop();
+        };
     }, []);
 
     return (
         <Pressable style={styles.root} onPress={onPress}>
-            <AnimatedBackground intensity={55} />
+            <AnimatedBackground />
 
-            <Animated.View
-                style={[
-                    styles.content,
-                    { opacity: fadeIn, transform: [{ scale: logoScale }] },
-                ]}
-            >
+            <Animated.View style={[styles.content, { opacity: fadeIn, transform: [{ scale: logoScale }] }]}>
                 <Image
                     source={require('../../../assets/images/icon.png')}
                     style={styles.logo}
@@ -78,7 +80,7 @@ export default function AppSplashScreen({ onPress }: Props) {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -91,14 +93,14 @@ const styles = StyleSheet.create({
         marginBottom: 20,
     },
     title: {
-        color: '#FFFFFF',
+        color: Colors.ink,
         fontSize: 28,
         fontWeight: '700',
         letterSpacing: 1,
         marginBottom: 6,
     },
     tagline: {
-        color: '#FF6000',
+        color: Colors.brand,
         fontSize: 13,
         fontWeight: '500',
         letterSpacing: 3,
@@ -114,6 +116,6 @@ const styles = StyleSheet.create({
         width: 6,
         height: 6,
         borderRadius: 3,
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
     },
 });

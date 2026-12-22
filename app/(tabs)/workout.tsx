@@ -1,9 +1,20 @@
+import { settleRest } from '../../src/utils/finalizeWorkout';
+import { editEntry } from '../../src/utils/workoutClock';
+import { owner } from '../../src/services/storage/database';
+import { activityMetrics, convertLoad, displayLoad } from '../../src/utils/setEntry';
+import { Photos, planCovers } from '../../src/constants/photos';
+import { canUsePair } from '../../src/utils/setEntry';
+import { useWorkoutStore } from '../../src/store/workoutStore';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+    Modal,
+    Keyboard,
     Alert,
+    Image,
     Pressable,
     ScrollView,
     StyleSheet,
@@ -11,30 +22,29 @@ import {
     TextInput,
     View,
 } from 'react-native';
-import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
 
 import DraggableExerciseList from '../../src/components/workout/DraggableExerciseList';
-import ExerciseCard, { type SetRowDraft } from '../../src/components/workout/ExerciseCard';
+import { type SetRowDraft } from '../../src/components/workout/ExerciseCard';
 import ExercisePickerModal from '../../src/components/workout/ExercisePickerModal';
 import StartWorkoutModal from '../../src/components/workout/StartWorkoutModal';
 import RestTimer from '../../src/components/workout/RestTimer';
 import { useProgressiveOverload } from '../../src/hooks/useProgressiveOverload';
 import { useWorkoutSession } from '../../src/hooks/useWorkoutSession';
 import { getExerciseById } from '../../src/services/storage/exerciseStorage';
-import { getAllTemplates, deleteTemplate as deleteTemplateLocal } from '../../src/services/storage/templateStorage';
-import { deleteTemplate as deleteTemplateApi } from '../../src/services/api/templateApi';
+import {
+    getAllTemplates,
+    getTemplateById,
+    deleteTemplate as deleteTemplateLocal,
+} from '../../src/services/storage/templateStorage';
 import { FEATURED_PLANS } from '../../src/data/featuredPlans';
-import { getWorkoutHistory } from '../../src/services/storage/workoutStorage';
+import { saveDraft, getWeeklyWorkoutCount } from '../../src/services/storage/workoutStorage';
 import { useUserStore } from '../../src/store/userStore';
 import { ExerciseMetadata } from '../../src/types/exercise.types';
 import { WorkoutSet, WorkoutTemplate } from '../../src/types/workout.types';
-import { formatTimer, formatVolume } from '../../src/utils/formatters';
+import { formatTimer } from '../../src/utils/formatters';
 
 /* ──────────────────────── main screen ─────────────────────────── */
 
@@ -42,14 +52,14 @@ export default function WorkoutScreen() {
     const router = useRouter();
     const {
         activeSession,
+        draftError,
         isWorkoutActive,
         startWorkout,
         addExercise,
         addWarmupSet,
         addDropSet,
         addEmptySets,
-        completeSet,
-        updateSetValues,
+        confirmSet,
         removeSet,
         removeLog,
         finishWorkout,
@@ -58,106 +68,131 @@ export default function WorkoutScreen() {
     } = useWorkoutSession();
 
     const { suggestion, fetchSuggestion } = useProgressiveOverload();
-    const { targetRIR, restTimerDuration, autoStartRestTimer } = useUserStore();
+    const { targetRIR } = useUserStore();
 
     /* ── inactive: templates + history ────────────────────────── */
+    const historyRevision = useWorkoutStore((s) => s.historyRevision);
     const [inactiveTemplates, setInactiveTemplates] = useState<WorkoutTemplate[]>([]);
     const [weeklyCount, setWeeklyCount] = useState(0);
     const [isStartModalVisible, setIsStartModalVisible] = useState(false);
 
     useFocusEffect(
         useCallback(() => {
+            let live = true;
             if (!isWorkoutActive) {
-                getAllTemplates().then(setInactiveTemplates).catch(() => {});
-                getWorkoutHistory().then((history) => {
-                    const monday = new Date();
-                    monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
-                    monday.setHours(0, 0, 0, 0);
-                    setWeeklyCount(history.filter((s) => new Date(s.startTime) >= monday).length);
-                }).catch(() => {});
+                getAllTemplates()
+                    .then((templates) => {
+                        if (live) setInactiveTemplates(templates);
+                    })
+                    .catch(() => {
+                        if (live) Alert.alert('Planlara erişilemedi.');
+                    });
+                getWeeklyWorkoutCount()
+                    .then((count) => {
+                        if (live) setWeeklyCount(count);
+                    })
+                    .catch(() => {
+                        if (live) setWeeklyCount(0);
+                    });
             }
-        }, [isWorkoutActive])
+            return () => {
+                live = false;
+            };
+        }, [isWorkoutActive, historyRevision]),
     );
 
+    const planChanged = async () => {
+        const account = owner;
+        try {
+            const plans = await getAllTemplates();
+            if (account !== owner) return;
+            setInactiveTemplates(plans);
+            Alert.alert(
+                'Plan değişti',
+                'Plan güncellenmiş veya silinmiş. Güncel listeyi kontrol edip tekrar dene.',
+            );
+        } catch {
+            if (account === owner) Alert.alert('Plan değişti', 'Planlar yenilenemedi. Tekrar dene.');
+        }
+    };
     const handleWorkoutStart = async (workoutName: string, template?: WorkoutTemplate) => {
-        if (template) {
-            const loaded = await Promise.all(template.exercises.map((te) => getExerciseById(te.exerciseId)));
-            const newMap: Record<string, ExerciseMetadata> = {};
-            for (const ex of loaded) { if (ex) newMap[ex.id] = ex; }
-            setExerciseMap((prev) => ({ ...prev, ...newMap }));
-        }
-        startWorkout(workoutName);
-        if (template) {
-            for (const te of template.exercises) {
-                const logId = addExercise(te.exerciseId);
-                addEmptySets(logId, te.targetSets, te.targetWeightKg);
+        const initialOwner = owner;
+        try {
+            if (template) {
+                const loaded = await Promise.all(
+                    template.exercises.map((te) => getExerciseById(te.exerciseId)),
+                );
+                if (initialOwner !== owner) return;
+                const current = await getTemplateById(template.id);
+                if (initialOwner !== owner) return;
+                if (!current || current.updatedAt !== template.updatedAt) {
+                    await planChanged();
+                    return;
+                }
+                if (loaded.some((ex) => !ex)) {
+                    Alert.alert('Plana ait bir hareket yüklenemedi. Kataloğu eşitleyip tekrar dene.');
+                    return;
+                }
+                const newMap: Record<string, ExerciseMetadata> = {};
+                for (const ex of loaded) {
+                    if (ex) newMap[ex.id] = ex;
+                }
+                setExerciseMap((prev) => ({ ...prev, ...newMap }));
             }
-        }
-        setIsStartModalVisible(false);
-    };
-
-    const handleStartFromTemplate = async (template: WorkoutTemplate) => {
-        const loaded = await Promise.all(template.exercises.map((te) => getExerciseById(te.exerciseId)));
-        const newMap: Record<string, ExerciseMetadata> = {};
-        for (const ex of loaded) { if (ex) newMap[ex.id] = ex; }
-        setExerciseMap((prev) => ({ ...prev, ...newMap }));
-        startWorkout(template.name);
-        for (const te of template.exercises) {
-            const logId = addExercise(te.exerciseId);
-            addEmptySets(logId, te.targetSets, te.targetWeightKg);
+            if (startWorkout(workoutName, template)) setIsStartModalVisible(false);
+        } catch {
+            Alert.alert('Antrenman başlatılamadı.', 'Hareketleri yükleyemedik. Tekrar dene.');
         }
     };
 
-    const handleInactiveDeleteTemplate = (id: string) => {
-        Alert.alert('Delete Template', 'Are you sure you want to delete this template?', [
-            { text: 'Cancel', style: 'cancel' },
+    const handleInactiveDeleteTemplate = ({ id, updatedAt }: WorkoutTemplate) => {
+        const account = owner;
+        Alert.alert('Plan silinsin mi?', 'Bu planı bir daha kullanamazsın.', [
+            { text: 'Vazgeç', style: 'cancel' },
             {
-                text: 'Delete', style: 'destructive',
+                text: 'Sil',
+                style: 'destructive',
                 onPress: async () => {
-                    await deleteTemplateLocal(id).catch(() => {});
-                    setInactiveTemplates((prev) => prev.filter((t) => t.id !== id));
-                    deleteTemplateApi(id).catch(() => {});
+                    try {
+                        if (account !== owner) return;
+                        await deleteTemplateLocal(id, updatedAt);
+                    } catch (error) {
+                        if (account !== owner) return;
+                        if (error instanceof Error && error.message.includes('Plan değişti')) {
+                            await planChanged();
+                            return;
+                        }
+                        Alert.alert('Plan silinemedi.');
+                        return;
+                    }
+                    if (account === owner)
+                        setInactiveTemplates((prev) =>
+                            prev.filter((t) => t.id !== id || t.updatedAt !== updatedAt),
+                        );
                 },
             },
         ]);
     };
 
-    /* ── rest timer ────────────────────────────────────────────── */
-    const [isRestTimerRunning, setIsRestTimerRunning] = useState(false);
-    const insets = useSafeAreaInsets();
-
     /* ── timer ────────────────────────────────────────────────── */
     const [elapsed, setElapsed] = useState<number>(0);
 
+    const startTime = activeSession?.startTime;
     useEffect(() => {
-        if (!isWorkoutActive || !activeSession) {
+        if (!isWorkoutActive || !startTime) {
             setElapsed(0);
             return;
         }
 
-        const start = new Date(activeSession.startTime).getTime();
-        setElapsed(Math.floor((Date.now() - start) / 1000));
+        const start = new Date(startTime).getTime();
+        setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
 
         const id = setInterval(() => {
-            setElapsed(Math.floor((Date.now() - start) / 1000));
+            setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
         }, 1000);
 
         return () => clearInterval(id);
-    }, [isWorkoutActive, activeSession]);
-
-    /* ── live volume ─────────────────────────────────────────── */
-    const liveVolume = useMemo<number>(() => {
-        if (!activeSession) return 0;
-        let total = 0;
-        for (const log of activeSession.logs) {
-            for (const s of log.sets) {
-                if (s.isCompleted && (s.setType === 'WORKING' || s.setType === 'DROP')) {
-                    total += s.weightKg * s.reps;
-                }
-            }
-        }
-        return total;
-    }, [activeSession]);
+    }, [isWorkoutActive, startTime]);
 
     /* ── expanded exercise state ──────────────────────────────── */
     const [expandedLogId, setExpandedLogId] = useState<string | null>(null);
@@ -168,7 +203,7 @@ export default function WorkoutScreen() {
 
     /* ── auto-expand first exercise on session start ──────────── */
     useEffect(() => {
-        if (activeSession?.logs.length && !expandedLogId) {
+        if (activeSession?.logs.length && !activeSession.logs.some((log) => log.id === expandedLogId)) {
             setExpandedLogId(activeSession.logs[0].id);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -180,65 +215,83 @@ export default function WorkoutScreen() {
 
     useEffect(() => {
         if (expandedLogId && cardPositions.current[expandedLogId] != null) {
-            setTimeout(() => {
+            const timeout = setTimeout(() => {
                 scrollRef.current?.scrollTo({
                     y: cardPositions.current[expandedLogId!],
                     animated: true,
                 });
             }, 50);
+            return () => clearTimeout(timeout);
         }
     }, [expandedLogId]);
 
     /* ── draft inputs per set (keyed by set.id) ─────────────── */
-    const [drafts, setDrafts] = useState<Record<string, SetRowDraft>>({});
+    const unit = activeSession?.unit ?? 'KG';
+    const summary = activityMetrics(activeSession, elapsed, unit);
+    const perHandByLog = useMemo(
+        () => Object.fromEntries((activeSession?.logs ?? []).map((l) => [l.id, !!l.perHand])),
+        [activeSession?.logs],
+    );
+    useEffect(() => {
+        if (isWorkoutActive) return;
 
-    const getDraft = (s: WorkoutSet): SetRowDraft =>
-        drafts[s.id] ?? {
-            weight: s.weightKg > 0 ? String(s.weightKg) : '',
-            reps: s.reps > 0 ? String(s.reps) : '',
-            rpe: s.rpe != null ? String(s.rpe) : '',
-        };
+        setExpandedLogId(null);
+        setExerciseMap({});
+        setIsPickerVisible(false);
+        setIsFinishModalVisible(false);
+        cardPositions.current = {};
+    }, [isWorkoutActive]);
 
-    const updateDraft = (setId: string, field: keyof SetRowDraft, value: string) => {
-        setDrafts((prev) => {
-            if (prev[setId]) {
-                return { ...prev, [setId]: { ...prev[setId], [field]: value } };
+    const seeds = useMemo(() => {
+        const initial: Record<string, SetRowDraft> = {};
+        for (const log of activeSession?.logs ?? []) {
+            const divisor = perHandByLog[log.id] ? 2 : 1;
+            for (const s of log.sets) {
+                const m = s.metric,
+                    seconds = m?.durationSec ?? 0;
+                const kg = m?.assistanceKg ?? s.weightKg;
+                initial[s.id] = s.entry ?? {
+                    minutes: m?.kind === 'cardio' ? String(Math.floor(seconds / 60)) : '',
+                    seconds: seconds ? String(m?.kind === 'cardio' ? seconds % 60 : seconds) : '',
+                    distance: m?.distanceM ? String(m.distanceM / (m.kind === 'cardio' ? 1000 : 1)) : '',
+                    right: m?.rightReps != null ? String(m.rightReps) : '',
+                    rounds: m?.rounds ? String(m.rounds) : '',
+                    weight:
+                        kg > 0
+                            ? divisor === 2
+                                ? (convertLoad(displayLoad(kg, unit), true, unit) ?? '')
+                                : displayLoad(kg, unit)
+                            : '',
+                    reps: m?.leftReps != null ? String(m.leftReps) : s.reps > 0 ? String(s.reps) : '',
+                    rpe: s.rpe != null ? String(s.rpe) : '',
+                };
             }
-            // Draft not yet initialized — seed from actual set to preserve pre-filled values (e.g. drop set weight)
-            const set = activeSession?.logs.flatMap((l) => l.sets).find((s) => s.id === setId);
-            const seed: SetRowDraft = {
-                weight: set && set.weightKg > 0 ? String(set.weightKg) : '',
-                reps: set && set.reps > 0 ? String(set.reps) : '',
-                rpe: set?.rpe != null ? String(set.rpe) : '',
-            };
-            return { ...prev, [setId]: { ...seed, [field]: value } };
-        });
-    };
+        }
+        return initial;
+    }, [activeSession?.logs, perHandByLog, unit]);
 
-    const tryAutoComplete = (
-        logId: string,
-        setId: string,
-        isAlreadyCompleted: boolean,
-        merged: SetRowDraft
-    ) => {
-        if (isAlreadyCompleted) return;
-        const w = parseFloat(merged.weight);
-        const r = parseInt(merged.reps, 10);
-        const rpe = parseFloat(merged.rpe);
-        if (!isNaN(w) && w > 0 && !isNaN(r) && r > 0 && !isNaN(rpe)) {
-            const currentSet = activeSession?.logs.find((l) => l.id === logId)?.sets.find((s) => s.id === setId);
-            completeSet(logId, setId);
-            if (autoStartRestTimer && currentSet?.setType !== 'WARMUP') setIsRestTimerRunning(true);
+    const getDraft = (s: WorkoutSet): SetRowDraft => s.entry ?? seeds[s.id];
+    const updateDraft = (setId: string, field: keyof SetRowDraft, value: string) => {
+        const state = useWorkoutStore.getState();
+        for (const log of state.activeSession?.logs ?? []) {
+            const set = log.sets.find((s) => s.id === setId);
+            if (set) {
+                state.updateSet(log.id, editEntry(set, seeds[setId], field, value));
+                break;
+            }
         }
     };
 
+    const exerciseIds = activeSession?.logs.map((log) => log.exerciseId).join(',');
     /* ── load missing exercise metadata (e.g. from template) ─── */
     useEffect(() => {
         if (!activeSession) return;
+        const account = owner;
         const loadMissingMeta = async () => {
             for (const log of activeSession.logs) {
                 if (!exerciseMap[log.exerciseId]) {
-                    const ex = await getExerciseById(log.exerciseId);
+                    const ex = await getExerciseById(log.exerciseId).catch(() => null);
+                    if (account !== owner) return;
                     if (ex) {
                         setExerciseMap((prev) => ({ ...prev, [ex.id]: ex }));
                     }
@@ -247,26 +300,40 @@ export default function WorkoutScreen() {
         };
         loadMissingMeta();
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeSession?.logs.length]);
+    }, [activeSession?.id, exerciseIds]);
 
-    /* ── fetch suggestion when expanded exercise changes ──────── */
+    const station = expandedLog?.station?.trim() ?? '';
+    const [advicePending, setAdvicePending] = useState(false);
     useEffect(() => {
-        if (expandedLog) {
-            const exercise = exerciseMap[expandedLog.exerciseId];
-            fetchSuggestion(
-                expandedLog.exerciseId,
-                10 - targetRIR,
-                exercise?.idealRepsMin ?? 5,
-                exercise?.idealRepsMax ?? 10
-            );
-        }
+        if (!expandedLog) return;
+        let live = true;
+        setAdvicePending(true);
+        const timer = setTimeout(
+            () => {
+                fetchSuggestion(
+                    expandedLog.exerciseId,
+                    expandedLog.target?.targetRpe ?? 10 - targetRIR,
+                    unit,
+                    expandedLog.target,
+                    station,
+                ).finally(() => {
+                    if (live) setAdvicePending(false);
+                });
+            },
+            station ? 250 : 0,
+        );
+        return () => {
+            live = false;
+            clearTimeout(timer);
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [expandedLog?.exerciseId, targetRIR]);
+    }, [expandedLog?.id, expandedLog?.exerciseId, targetRIR, unit, station]);
 
     /* ── handlers ────────────────────────────────────────────── */
     const handleExerciseSelect = (exercise: ExerciseMetadata) => {
-        const newLogId = addExercise(exercise.id);
+        const newLogId = addExercise(exercise.id, undefined, canUsePair(exercise));
         setExerciseMap((prev) => ({ ...prev, [exercise.id]: exercise }));
+
         setExpandedLogId(newLogId);
     };
 
@@ -292,22 +359,48 @@ export default function WorkoutScreen() {
         }
     }, [isFinishModalVisible]);
 
+    const completedCount =
+        activeSession?.logs.reduce(
+            (total, log) => total + log.sets.filter((set) => set.isCompleted).length,
+            0,
+        ) ?? 0;
+    const incomplete = (activeSession?.logs.flatMap((log) => log.sets) ?? []).filter((s) => !s.isCompleted);
+    const planned =
+        (activeSession?.logs ?? []).reduce((n, l) => n + (l.target?.targetSets ?? 0), 0) +
+        (activeSession?.skipped ?? []).reduce((n, t) => n + t.targetSets, 0);
+    const achieved = (activeSession?.logs ?? []).reduce(
+        (n, l) =>
+            n +
+            Math.min(
+                l.target?.targetSets ?? 0,
+                l.sets.filter((s) => s.isCompleted && s.setType === 'WORKING').length,
+            ),
+        0,
+    );
+    const [saving, setSaving] = useState(false);
+    const savingRef = useRef(false);
     const handleFinish = async () => {
-        setIsFinishModalVisible(false);
+        if (savingRef.current) return;
+        savingRef.current = true;
+        setSaving(true);
         try {
-            await finishWorkout();
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            if (!completedCount) {
+                await saveDraft(null);
+                if (useWorkoutStore.getState().activeSession?.id !== activeSession?.id) return;
+                useWorkoutStore.getState().clearSession();
+            } else {
+                await finishWorkout();
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+            }
+            setIsFinishModalVisible(false);
             router.replace('/(tabs)');
-        } catch (error) {
-            console.error('Failed to save workout:', error);
-            Alert.alert(
-                'Save Failed',
-                'Your workout could not be saved. Please try again.',
-                [{ text: 'OK', onPress: () => setIsFinishModalVisible(true) }]
-            );
+        } catch {
+            Alert.alert('İşlem başarısız', 'Antrenman açık kaldı. Tekrar dene.');
+        } finally {
+            savingRef.current = false;
+            setSaving(false);
         }
     };
-
     /* ══════════════════ NO ACTIVE SESSION STATE ══════════════ */
     if (!isWorkoutActive || !activeSession) {
         return (
@@ -317,87 +410,126 @@ export default function WorkoutScreen() {
                     {/* ── HEADER ── */}
                     <View style={styles.inactiveHeader}>
                         <View>
-                            <Text style={styles.inactiveTitle}>Workout</Text>
+                            <Text style={styles.inactiveTitle}>Antrenman</Text>
                             {weeklyCount > 0 && (
                                 <View style={styles.weeklyStrip}>
-                                    <Ionicons name="flame" size={12} color="#FF6000" />
-                                    <Text style={styles.weeklyStripText}>
-                                        {weeklyCount} workout{weeklyCount !== 1 ? 's' : ''} this week
-                                    </Text>
+                                    <Ionicons name="flame" size={12} color={Colors.brand} />
+                                    <Text style={styles.weeklyStripText}>Bu hafta {weeklyCount} antrenman</Text>
                                 </View>
                             )}
                         </View>
                         <Pressable
+                            accessibilityRole="button"
                             onPress={() => router.push('/template/create' as any)}
                             style={styles.inactiveNewBtn}
                             className="active:opacity-70"
                         >
-                            <Ionicons name="add" size={16} color="#FF6000" />
-                            <Text style={styles.inactiveNewBtnText}>New Plan</Text>
+                            <Ionicons name="add" size={16} color={Colors.brand} />
+                            <Text style={styles.inactiveNewBtnText}>Yeni plan</Text>
                         </Pressable>
                     </View>
 
                     <ScrollView
                         showsVerticalScrollIndicator={false}
-                        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 110 }}
+                        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 28 }}
                     >
-                        {/* ── MY PLANS ── */}
-                        <Text style={[styles.inactiveSectionLabel, { marginBottom: 10 }]}>MY PLANS</Text>
-
-                        {inactiveTemplates.length === 0 ? (
-                            <View style={[styles.inactiveCard, { alignItems: 'center', paddingVertical: 32 }]}>
-                                <Ionicons name="clipboard-outline" size={36} color="rgba(255,255,255,0.15)" />
-                                <Text style={{ color: 'rgba(255,255,255,0.3)', fontSize: 14, fontFamily: 'Outfit_500Medium', marginTop: 10 }}>
-                                    No plans yet
-                                </Text>
-                                <Pressable
-                                    onPress={() => router.push('/template/create' as any)}
-                                    style={[styles.inactiveStartChip, { marginTop: 14, paddingHorizontal: 16, paddingVertical: 8 }]}
-                                    className="active:opacity-70"
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={() => setIsStartModalVisible(true)}
+                            style={styles.startCard}
+                        >
+                            <Image source={Photos.dumbbell} style={styles.object} resizeMode="contain" />
+                            <View style={{ width: '68%' }}>
+                                <Text style={styles.startTitle}>Serbest antrenman</Text>
+                                <Text style={styles.planCardSub}>Hareketleri kendin seç.</Text>
+                                <View
+                                    style={[
+                                        styles.planStartBtn,
+                                        {
+                                            alignSelf: 'flex-start',
+                                            marginTop: 18,
+                                            paddingVertical: 12,
+                                            paddingHorizontal: 22,
+                                        },
+                                    ]}
                                 >
-                                    <Ionicons name="add" size={14} color="#FF6000" />
-                                    <Text style={[styles.inactiveStartChipText, { fontSize: 13 }]}>Create your first plan</Text>
-                                </Pressable>
+                                    <Ionicons name="play" size={14} color={Colors.surface} />
+                                    <Text style={styles.planStartBtnText}>Başla</Text>
+                                </View>
                             </View>
+                        </Pressable>
+                        <Text style={styles.inactiveSectionLabel}>Planlarım</Text>
+                        {inactiveTemplates.length === 0 ? (
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={() => router.push('/template/create')}
+                                style={[styles.inactiveCard, styles.inactiveRow]}
+                            >
+                                <View style={[styles.inactiveIcon, { backgroundColor: Colors.tint }]}>
+                                    <Ionicons name="add" size={22} color={Colors.brand} />
+                                </View>
+                                <Text style={styles.inactiveRowLabel}>İlk planını oluştur</Text>
+                                <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
+                            </Pressable>
                         ) : (
                             inactiveTemplates.map((template) => (
-                                <Pressable
-                                    key={template.id}
-                                    onPress={() => router.push(('/template/' + template.id) as any)}
-                                    style={styles.planCard}
-                                    className="active:opacity-90"
-                                >
-                                    <View style={{ flex: 1 }}>
+                                <View key={template.id} style={styles.planCard}>
+                                    <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel={template.name + ' planını aç'}
+                                        onPress={() =>
+                                            router.push({
+                                                pathname: '/template/[templateId]',
+                                                params: { templateId: template.id },
+                                            })
+                                        }
+                                        style={{
+                                            flexGrow: 1,
+                                            flexBasis: 100,
+                                            minHeight: 48,
+                                            justifyContent: 'center',
+                                        }}
+                                        className="active:opacity-90"
+                                    >
                                         <Text style={styles.planCardName}>{template.name}</Text>
                                         <Text style={styles.planCardSub}>
-                                            {template.exercises.length} exercise{template.exercises.length !== 1 ? 's' : ''}
+                                            {template.exercises.length} hareket
                                         </Text>
-                                    </View>
+                                    </Pressable>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                                         <Pressable
-                                            onPress={() => handleStartFromTemplate(template)}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={template.name + ' planına başla'}
+                                            onPress={() => handleWorkoutStart(template.name, template)}
                                             style={styles.planStartBtn}
                                             className="active:opacity-70"
-                                            hitSlop={8}
                                         >
                                             <Ionicons name="play" size={14} color="#FFFFFF" />
-                                            <Text style={styles.planStartBtnText}>Start</Text>
+                                            <Text style={styles.planStartBtnText}>Başla</Text>
                                         </Pressable>
                                         <Pressable
-                                            onPress={() => handleInactiveDeleteTemplate(template.id)}
-                                            style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}
+                                            accessibilityRole="button"
+                                            accessibilityLabel={template.name + ' planını sil'}
+                                            onPress={() => handleInactiveDeleteTemplate(template)}
+                                            style={{
+                                                width: 48,
+                                                height: 48,
+                                                alignItems: 'center',
+                                                justifyContent: 'center',
+                                            }}
                                             className="active:opacity-70"
-                                            hitSlop={8}
                                         >
-                                            <Ionicons name="trash-outline" size={16} color="rgba(255,59,48,0.6)" />
+                                            <Ionicons name="trash-outline" size={16} color={Colors.negative} />
                                         </Pressable>
                                     </View>
-                                </Pressable>
+                                </View>
                             ))
                         )}
 
                         {/* ── PROGRAMS ── */}
-                        <Text style={[styles.inactiveSectionLabel, { marginTop: 20, marginBottom: 10 }]}>PROGRAMS</Text>
+                        <Text style={[styles.inactiveSectionLabel, { marginTop: 20, marginBottom: 10 }]}>
+                            Hazır programlar
+                        </Text>
                         <ScrollView
                             horizontal
                             showsHorizontalScrollIndicator={false}
@@ -406,36 +538,45 @@ export default function WorkoutScreen() {
                         >
                             {FEATURED_PLANS.map((plan) => (
                                 <Pressable
+                                    accessibilityRole="button"
                                     key={plan.id}
-                                    onPress={() => router.push((`/featured-plan/${plan.id}`) as any)}
-                                    style={[styles.programCard, { borderColor: plan.color + '33' }]}
+                                    onPress={() => router.push(`/featured-plan/${plan.id}` as any)}
+                                    style={styles.programCard}
                                     className="active:opacity-80"
                                 >
-                                    <View style={[styles.programIcon, { backgroundColor: plan.color + '22' }]}>
-                                        <Text style={[styles.programAbbreviation, { color: plan.color }]}>{plan.abbreviation}</Text>
+                                    <Image
+                                        source={planCovers[plan.id] ?? Photos.rack}
+                                        style={{ width: '100%', height: 108 }}
+                                    />
+                                    <View style={{ padding: 12, gap: 6 }}>
+                                        <Text style={styles.programName}>{plan.name}</Text>
+                                        <Text style={styles.programDays}>Haftada {plan.daysPerWeek} gün</Text>
+                                        <View style={styles.programTag}>
+                                            <Text style={styles.programTagText}>{plan.tag}</Text>
+                                        </View>
                                     </View>
-                                    <Text style={styles.programName}>{plan.name}</Text>
-                                    <View style={[styles.programTag, { backgroundColor: plan.color + '18', borderColor: plan.color + '33' }]}>
-                                        <Text style={[styles.programTagText, { color: plan.color }]}>{plan.tag}</Text>
-                                    </View>
-                                    <Text style={styles.programDays}>{plan.daysPerWeek}×/week</Text>
                                 </Pressable>
                             ))}
                         </ScrollView>
 
                         {/* ── EXPLORE ── */}
-                        <Text style={[styles.inactiveSectionLabel, { marginTop: 0, marginBottom: 10 }]}>EXPLORE</Text>
+                        <Text style={[styles.inactiveSectionLabel, { marginTop: 0, marginBottom: 10 }]}>
+                            Keşfet
+                        </Text>
                         <View style={styles.inactiveCard}>
                             <Pressable
+                                accessibilityRole="button"
                                 onPress={() => router.push('/exercises' as any)}
                                 style={styles.inactiveRow}
                                 className="active:opacity-70"
                             >
-                                <View style={[styles.inactiveIcon, { backgroundColor: 'rgba(0,201,167,0.12)' }]}>
-                                    <Ionicons name="fitness-outline" size={20} color="#00C9A7" />
+                                <View
+                                    style={[styles.inactiveIcon, { backgroundColor: 'rgba(64,83,223,0.12)' }]}
+                                >
+                                    <Ionicons name="fitness-outline" size={20} color={Colors.brand} />
                                 </View>
-                                <Text style={styles.inactiveRowLabel}>Exercise Library</Text>
-                                <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.3)" />
+                                <Text style={styles.inactiveRowLabel}>Hareket kütüphanesi</Text>
+                                <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                             </Pressable>
                         </View>
                     </ScrollView>
@@ -461,58 +602,95 @@ export default function WorkoutScreen() {
                 {/* ── SECTION 1 — TOP BAR ───────────────────────── */}
                 <View className="flex-row items-center justify-between px-4 py-3">
                     <Pressable
-                        onPress={() => router.back()}
+                        accessibilityRole="button"
+                        accessibilityLabel="Bugüne dön"
+                        onPress={() => router.navigate('/(tabs)')}
                         style={styles.iconBtn}
-                        className="active:opacity-70"
                     >
-                        <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+                        <Ionicons name="chevron-back" size={22} color={Colors.ink} />
                     </Pressable>
-
-                    <View className="items-center">
-                        <Text className="text-white text-lg font-outfit-bold">
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                        <Text
+                            style={{
+                                color: Colors.brand,
+                                fontFamily: 'Outfit_600SemiBold',
+                                fontSize: 11,
+                                letterSpacing: 1,
+                            }}
+                        >
+                            ANTRENMAN
+                        </Text>
+                        <Text style={styles.startTitle} numberOfLines={2} adjustsFontSizeToFit>
                             {activeSession.name}
                         </Text>
-                        <Text className="text-[#8E8E93] text-xs tracking-widest mt-0.5">
-                            ACTIVE SESSION
-                        </Text>
                     </View>
-
+                    <Pressable
+                        accessibilityRole="button"
+                        onPress={() => {
+                            Keyboard.dismiss();
+                            setIsFinishModalVisible(true);
+                        }}
+                        style={styles.planStartBtn}
+                    >
+                        <Text style={styles.planStartBtnText}>Bitir</Text>
+                    </Pressable>
                 </View>
 
                 <ScrollView
                     ref={scrollRef}
                     className="flex-1"
-                    contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: (isRestTimerRunning ? 230 : 160) + insets.bottom }}
+                    contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 10 }}
                     showsVerticalScrollIndicator={false}
                     automaticallyAdjustKeyboardInsets
+                    keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="interactive"
                 >
-                    {/* ── SECTION 2 — TIMER + VOLUME ────────────── */}
-                    <View className="items-center mt-2 mb-6">
-                        <Text style={styles.timer}>
-                            {formatTimer(elapsed)}
+                    {draftError && (
+                        <Text accessibilityRole="alert" style={{ color: Colors.negative }}>
+                            Taslak diske yazılamadı. Uygulamayı kapatmadan kaydet.
                         </Text>
-                        <Text style={styles.volume}>
-                            {formatVolume(liveVolume)} kg
-                        </Text>
-                        <Text className="text-[#8E8E93] text-xs tracking-widest mt-1">
-                            LIVE TOTAL VOLUME
-                        </Text>
+                    )}
+                    <View style={styles.metrics}>
+                        {[
+                            [summary.onlyTime ? 'Aktif süre' : 'Süre', formatTimer(summary.duration)],
+                            [summary.label, summary.value],
+                            ['Biten set', String(completedCount)],
+                        ].map(([label, value]) => (
+                            <View key={label} style={{ alignItems: 'center', flex: 1 }}>
+                                <Text style={styles.planCardSub}>{label}</Text>
+                                <Text numberOfLines={1} adjustsFontSizeToFit style={styles.metric}>
+                                    {value}
+                                </Text>
+                            </View>
+                        ))}
                     </View>
+
+                    {!activeSession.logs.length && (
+                        <Pressable
+                            accessibilityRole="button"
+                            onPress={() => setIsPickerVisible(true)}
+                            style={styles.inactiveCard}
+                        >
+                            <Image
+                                source={Photos.rack}
+                                style={{ height: 164, borderRadius: 14, marginBottom: 12, width: '100%' }}
+                            />
+                            <Text style={styles.planCardName}>İlk hareketini seç</Text>
+                            <Text style={styles.planCardSub}>Hareket adına veya kas grubuna göre ara.</Text>
+                        </Pressable>
+                    )}
 
                     {/* ── SECTION 3 — EXERCISE LIST ────────────────── */}
                     <DraggableExerciseList
                         logs={activeSession.logs}
                         expandedLogId={expandedLogId}
                         exerciseMap={exerciseMap}
-                        suggestion={suggestion}
-                        targetRIR={targetRIR}
+                        suggestion={advicePending ? null : suggestion}
                         cardPositions={cardPositions}
                         getDraft={getDraft}
                         updateDraft={updateDraft}
-                        tryAutoComplete={tryAutoComplete}
-                        completeSet={completeSet}
-                        updateSetValues={updateSetValues}
+                        perHandByLog={perHandByLog}
+                        completeSet={confirmSet}
                         removeSet={removeSet}
                         addWarmupSet={addWarmupSet}
                         addDropSet={addDropSet}
@@ -524,90 +702,138 @@ export default function WorkoutScreen() {
                     />
 
                     {/* ── Session Notes ─────────────────────────── */}
-                    <View className="mt-3 mb-2 rounded-2xl border border-white/10 bg-white/[0.07] p-4">
+                    <View className="mt-3 mb-2 rounded-2xl border border-line bg-surface p-4">
                         <View className="flex-row items-center mb-2">
-                            <Ionicons name="pencil-outline" size={14} color="#8E8E93" style={{ marginRight: 6 }} />
-                            <Text className="text-[#8E8E93] text-xs font-outfit-semibold tracking-widest">
-                                SESSION NOTES
+                            <Ionicons
+                                name="pencil-outline"
+                                size={14}
+                                color={Colors.muted}
+                                style={{ marginRight: 6 }}
+                            />
+                            <Text className="text-muted text-xs font-outfit-semibold tracking-widest">
+                                ANTRENMAN NOTU
                             </Text>
                         </View>
                         <TextInput
                             multiline
-                            placeholder="How did it feel? Any PRs, injuries, notes..."
-                            placeholderTextColor="#4A4A4E"
+                            accessibilityLabel="Antrenman notu"
+                            maxLength={2000}
+                            placeholder="Bugün nasıl hissettin?"
+                            placeholderTextColor={Colors.muted}
                             value={activeSession.notes ?? ''}
                             onChangeText={setSessionNotes}
                             style={styles.notesInput}
                         />
                     </View>
-
-                    {/* ── + Add Exercise button ──────────────────── */}
-                    <Pressable
-                        onPress={() => setIsPickerVisible(true)}
-                        className="mt-2 mb-4 border border-[#FF6000] rounded-full py-2.5 items-center active:opacity-70"
-                    >
-                        <Text className="text-[#FF6000] font-bold text-sm">+ Add Exercise</Text>
-                    </Pressable>
                 </ScrollView>
-
             </SafeAreaView>
 
             {/* ── REST TIMER ──────────────────────────────────── */}
-            <View style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 150 }}>
-                <RestTimer
-                    duration={restTimerDuration}
-                    isRunning={isRestTimerRunning}
-                    onDismiss={() => setIsRestTimerRunning(false)}
-                />
+            <View style={{ marginHorizontal: 16 }}>
+                {activeSession.resting && (
+                    <RestTimer
+                        rest={activeSession.resting}
+                        onDismiss={() => {
+                            const current = useWorkoutStore.getState().activeSession;
+                            if (current && current.resting === activeSession.resting)
+                                useWorkoutStore.setState({ activeSession: settleRest(current, Date.now()) });
+                        }}
+                    />
+                )}
             </View>
 
-            {/* ── SECTION 5 — BOTTOM BUTTON ───────────────────── */}
-            <View style={[styles.bottomBar, { bottom: insets.bottom + 90 }]}>
+            <View style={styles.bottomBar}>
                 <Pressable
-                    onPress={() => setIsFinishModalVisible(true)}
+                    accessibilityRole="button"
+                    onPress={() => setIsPickerVisible(true)}
                     style={styles.finishBtn}
                     className="flex-1 active:opacity-80"
                 >
-                    <Ionicons name="checkmark-circle-outline" size={18} color="white" style={{ marginRight: 6 }} />
-                    <Text className="text-white font-bold text-base">Finish Workout</Text>
+                    <Ionicons name="add" size={21} color={Colors.surface} style={{ marginRight: 6 }} />
+                    <Text className="text-white font-outfit-semibold text-base">Hareket ekle</Text>
                 </Pressable>
             </View>
 
             {/* ── FINISH CONFIRMATION MODAL ──────────────────── */}
-            {isFinishModalVisible && (
+            <Modal
+                transparent
+                visible={isFinishModalVisible}
+                onRequestClose={() => {
+                    if (!savingRef.current) setIsFinishModalVisible(false);
+                }}
+            >
                 <Animated.View style={[StyleSheet.absoluteFill, styles.modalOverlay, animatedOverlayStyle]}>
-                    <Animated.View style={[styles.modalCard, animatedCardStyle]}>
-                        <Ionicons name="flag" size={32} color="#FF6000" style={{ marginBottom: 12 }} />
-                        <Text className="text-white text-xl font-bold mb-1">Finish Workout?</Text>
-                        <Text className="text-[#8E8E93] text-sm mb-1">{activeSession?.name}</Text>
-                        <View className="flex-row gap-6 mt-2 mb-6">
-                            <View className="items-center">
-                                <Text className="text-[#FF6000] text-lg font-bold">{formatTimer(elapsed)}</Text>
-                                <Text className="text-[#8E8E93] text-xs mt-0.5">Time</Text>
+                    <ScrollView
+                        style={{ width: '100%', flexGrow: 0 }}
+                        contentContainerStyle={{ alignItems: 'center' }}
+                    >
+                        <Animated.View style={[styles.modalCard, animatedCardStyle]}>
+                            <Ionicons name="flag" size={32} color={Colors.brand} style={{ marginBottom: 12 }} />
+                            <Text className="text-ink text-xl font-bold mb-1">Antrenman bitsin mi?</Text>
+                            <Text className="text-muted text-sm mb-1 text-center">
+                                {completedCount
+                                    ? `Sadece onayladığın ${completedCount} set kaydedilecek.`
+                                    : 'Henüz bir seti onaylamadın. Çıkarsan girdiklerin silinecek.'}
+                            </Text>
+                            {planned > 0 && (
+                                <Text className="text-ink text-sm text-center">
+                                    Plan · {achieved} / {planned} çalışma seti
+                                </Text>
+                            )}
+                            {completedCount > 0 && incomplete.length > 0 && (
+                                <Text className="text-muted text-sm text-center">
+                                    {incomplete.length} taslak kaydedilmeyecek.
+                                </Text>
+                            )}
+                            {incomplete.some((s) => s.clockStarted != null) && (
+                                <Text accessibilityRole="alert" className="text-ink text-sm">
+                                    Çalışan sayaç var. Süreyi korumak için önce seti onayla.
+                                </Text>
+                            )}
+                            <View className="flex-row flex-wrap gap-6 mt-2 mb-6">
+                                <View className="items-center">
+                                    <Text className="text-brand text-lg font-bold">
+                                        {formatTimer(summary.duration)}
+                                    </Text>
+                                    <Text className="text-muted text-xs mt-0.5">
+                                        {summary.onlyTime ? 'Aktif süre' : 'Süre'}
+                                    </Text>
+                                </View>
+                                <View className="items-center">
+                                    <Text className="text-brand text-lg font-bold">{summary.value}</Text>
+                                    <Text className="text-muted text-xs mt-0.5">{summary.label}</Text>
+                                </View>
                             </View>
-                            <View className="items-center">
-                                <Text className="text-[#FF6000] text-lg font-bold">{formatVolume(liveVolume)} kg</Text>
-                                <Text className="text-[#8E8E93] text-xs mt-0.5">Total Volume</Text>
-                            </View>
-                        </View>
-                        <Pressable
-                            onPress={handleFinish}
-                            style={styles.finishBtn}
-                            className="w-full active:opacity-80 mb-3"
-                        >
-                            <Ionicons name="checkmark-circle-outline" size={18} color="white" style={{ marginRight: 6 }} />
-                            <Text className="text-white font-bold text-base">Finish</Text>
-                        </Pressable>
-                        <Pressable
-                            onPress={() => setIsFinishModalVisible(false)}
-                            style={styles.continueBtn}
-                            className="w-full active:opacity-70"
-                        >
-                            <Text className="text-white font-semibold text-base">Continue</Text>
-                        </Pressable>
-                    </Animated.View>
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={handleFinish}
+                                disabled={saving}
+                                style={styles.finishBtn}
+                                className="w-full active:opacity-80 mb-3"
+                            >
+                                <Ionicons
+                                    name="checkmark-circle-outline"
+                                    size={18}
+                                    color="white"
+                                    style={{ marginRight: 6 }}
+                                />
+                                <Text className="text-white font-bold text-base">
+                                    {saving ? 'Kaydediliyor…' : completedCount ? 'Kaydet' : 'Kaydetmeden çık'}
+                                </Text>
+                            </Pressable>
+                            <Pressable
+                                accessibilityRole="button"
+                                onPress={() => setIsFinishModalVisible(false)}
+                                disabled={saving}
+                                style={styles.continueBtn}
+                                className="w-full active:opacity-70"
+                            >
+                                <Text className="text-ink font-semibold text-base">Devam et</Text>
+                            </Pressable>
+                        </Animated.View>
+                    </ScrollView>
                 </Animated.View>
-            )}
+            </Modal>
 
             {/* ── EXERCISE PICKER MODAL ──────────────────────── */}
             <ExercisePickerModal
@@ -622,19 +848,19 @@ export default function WorkoutScreen() {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
     },
     /* ── inactive state ── */
     inactiveHeader: {
         paddingHorizontal: 20,
-        paddingTop: 8,
+        paddingTop: 20,
         paddingBottom: 16,
         flexDirection: 'row',
         alignItems: 'flex-start',
         justifyContent: 'space-between',
     },
     inactiveTitle: {
-        color: '#FFFFFF',
+        color: Colors.ink,
         fontSize: 28,
         fontFamily: 'Outfit_700Bold',
         marginBottom: 6,
@@ -645,45 +871,50 @@ const styles = StyleSheet.create({
         gap: 4,
     },
     weeklyStripText: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 12,
         fontFamily: 'Outfit_500Medium',
     },
     inactiveNewBtn: {
+        minHeight: 48,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
         borderWidth: 1,
-        borderColor: 'rgba(255,96,0,0.35)',
+        borderColor: 'rgba(64,83,223,0.35)',
         borderRadius: 20,
         paddingHorizontal: 12,
         paddingVertical: 6,
         marginTop: 6,
     },
     inactiveNewBtnText: {
-        color: '#FF6000',
+        color: Colors.brand,
         fontSize: 13,
         fontFamily: 'Outfit_600SemiBold',
     },
-    inactiveStartChip: {
+    startCard: {
+        marginBottom: 22,
+        borderRadius: 24,
+        padding: 20,
         flexDirection: 'row',
+        overflow: 'hidden',
+        backgroundColor: Colors.tint,
         alignItems: 'center',
-        gap: 4,
-        borderWidth: 1,
-        borderColor: 'rgba(255,96,0,0.35)',
-        borderRadius: 20,
-        paddingHorizontal: 10,
-        paddingVertical: 5,
     },
-    inactiveStartChipText: {
-        color: '#FF6000',
-        fontSize: 12,
-        fontFamily: 'Outfit_600SemiBold',
+    object: { width: '40%', height: '100%', position: 'absolute', right: 0 },
+    startTitle: {
+        color: Colors.ink,
+        fontSize: 21,
+        fontFamily: 'Outfit_700Bold',
+        letterSpacing: -0.6,
+        marginBottom: 4,
     },
     planCard: {
-        backgroundColor: 'rgba(255,255,255,0.05)',
+        flexWrap: 'wrap',
+        gap: 6,
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.08)',
+        borderColor: Colors.line,
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 16,
@@ -692,13 +923,13 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     planCardName: {
-        color: '#FFFFFF',
+        color: Colors.ink,
         fontSize: 17,
         fontFamily: 'Outfit_600SemiBold',
         marginBottom: 4,
     },
     planCardSub: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 13,
         fontFamily: 'Outfit_400Regular',
     },
@@ -706,10 +937,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
         borderRadius: 20,
         paddingHorizontal: 14,
-        paddingVertical: 8,
+        minHeight: 48,
+        justifyContent: 'center',
     },
     planStartBtnText: {
         color: '#FFFFFF',
@@ -717,27 +949,26 @@ const styles = StyleSheet.create({
         fontFamily: 'Outfit_700Bold',
     },
     inactiveCard: {
-        backgroundColor: 'rgba(255,255,255,0.05)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.08)',
+        borderColor: Colors.line,
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 12,
         marginBottom: 12,
     },
     inactiveSectionLabel: {
-        color: 'rgba(255,255,255,0.35)',
-        fontSize: 11,
-        fontFamily: 'Outfit_600SemiBold',
-        letterSpacing: 1,
-        textTransform: 'uppercase',
-        marginBottom: 8,
+        color: Colors.ink,
+        fontSize: 20,
+        fontFamily: 'Outfit_700Bold',
+        letterSpacing: -0.5,
+        marginBottom: 10,
     },
     inactiveRow: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        paddingVertical: 4,
+        paddingVertical: 14,
     },
     inactiveIcon: {
         width: 36,
@@ -748,84 +979,68 @@ const styles = StyleSheet.create({
     },
     inactiveRowLabel: {
         flex: 1,
-        color: '#FFFFFF',
+        color: Colors.ink,
         fontSize: 15,
         fontFamily: 'Outfit_500Medium',
     },
-    inactiveTemplateRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: 12,
-    },
     programCard: {
-        width: 130,
-        backgroundColor: 'rgba(255,255,255,0.05)',
+        width: 162,
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderRadius: 16,
-        padding: 14,
-        gap: 6,
-        alignItems: 'center',
-    },
-    programIcon: {
-        width: 42, height: 42, borderRadius: 12,
-        alignItems: 'center', justifyContent: 'center',
-        marginBottom: 2,
-    },
-    programAbbreviation: {
-        fontSize: 16,
-        fontFamily: 'Outfit_700Bold',
-        fontStyle: 'italic',
-        letterSpacing: 0.5,
-        textAlign: 'center',
+        borderColor: Colors.line,
+        borderRadius: 19,
+        overflow: 'hidden',
     },
     programName: {
-        color: '#FFFFFF',
-        fontSize: 14, fontFamily: 'Outfit_600SemiBold',
-        lineHeight: 18,
-        textAlign: 'center',
+        color: Colors.ink,
+        fontSize: 17,
+        fontFamily: 'Outfit_600SemiBold',
     },
     programTag: {
-        alignSelf: 'center',
-        borderWidth: 1,
-        borderRadius: 6,
-        paddingHorizontal: 6,
-        paddingVertical: 2,
+        backgroundColor: Colors.tint,
+        alignSelf: 'flex-start',
+        borderRadius: 12,
+        paddingHorizontal: 9,
+        paddingVertical: 4,
     },
     programTagText: {
-        fontSize: 10, fontFamily: 'Outfit_600SemiBold',
-        textAlign: 'center',
+        color: Colors.brand,
+        fontSize: 12,
+        fontFamily: 'Outfit_600SemiBold',
     },
     programDays: {
-        color: 'rgba(255,255,255,0.3)',
-        fontSize: 11, fontFamily: 'Outfit_500Medium',
-        textAlign: 'center',
+        color: Colors.muted,
+        fontSize: 13,
+        fontFamily: 'Outfit_400Regular',
     },
     iconBtn: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        width: 48,
+        height: 48,
+        borderRadius: 24,
+        backgroundColor: Colors.soft,
         alignItems: 'center',
         justifyContent: 'center',
     },
     bottomBar: {
-        position: 'absolute',
-        left: 16,
-        right: 16,
+        marginHorizontal: 16,
+        marginVertical: 12,
         flexDirection: 'row',
         backgroundColor: 'transparent',
     },
-    timer: {
-        fontSize: 56,
-        fontFamily: 'Outfit_700Bold',
-        letterSpacing: 4,
-        color: '#FF6000',
-    },
-    volume: {
-        fontSize: 28,
-        fontFamily: 'Outfit_700Bold',
-        color: 'white',
+    metrics: {
+        flexDirection: 'row',
+        paddingVertical: 16,
+        backgroundColor: Colors.tint,
+        borderRadius: 20,
+        marginBottom: 16,
         marginTop: 8,
+    },
+    metric: {
+        fontFamily: 'Outfit_700Bold',
+        color: Colors.brand,
+        fontSize: 21,
+        letterSpacing: -0.4,
+        marginTop: 4,
     },
     finishBtn: {
         flexDirection: 'row',
@@ -833,15 +1048,15 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         borderRadius: 999,
         paddingVertical: 14,
-        backgroundColor: '#FF6000',
-        shadowColor: '#FF6000',
+        backgroundColor: Colors.brand,
+        shadowColor: Colors.brand,
         shadowOffset: { width: 0, height: 0 },
-        shadowOpacity: 0.45,
+        shadowOpacity: 0.16,
         shadowRadius: 14,
         elevation: 8,
     },
     notesInput: {
-        color: 'white',
+        color: Colors.ink,
         fontFamily: 'Outfit_400Regular',
         fontSize: 14,
         minHeight: 60,
@@ -853,9 +1068,9 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         borderRadius: 999,
         paddingVertical: 14,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: Colors.soft,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.18)',
+        borderColor: Colors.line,
     },
     modalOverlay: {
         justifyContent: 'center',
@@ -864,10 +1079,11 @@ const styles = StyleSheet.create({
         zIndex: 99,
     },
     modalCard: {
-        width: '82%',
-        backgroundColor: 'rgba(28,28,30,0.95)',
+        width: '90%',
+        maxWidth: 460,
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: Colors.line,
         borderRadius: 24,
         padding: 28,
         alignItems: 'center',

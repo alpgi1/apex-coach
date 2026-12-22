@@ -1,23 +1,29 @@
+import {
+    targetSummary,
+    activityMetrics,
+    activitySummary,
+    measurementSummary,
+    clock,
+} from '../../src/utils/setEntry';
+import { useUserStore } from '../../src/store/userStore';
+import { useWorkoutStore } from '../../src/store/workoutStore';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import {
-    Alert,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Body from 'react-native-body-highlighter';
 
 import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
 import SkeletonBox from '../../src/components/ui/SkeletonBox';
-import { computeWeeklyMuscleHeatmap } from '../../src/services/analytics/computeAnalytics';
-import { deleteWorkoutFromBackend } from '../../src/services/api/workoutApi';
+import { computeWeeklyMuscleHeatmap, progressLabel } from '../../src/services/analytics/computeAnalytics';
 import { getAllExercises } from '../../src/services/storage/exerciseStorage';
-import { deleteWorkoutSession, getWorkoutHistory } from '../../src/services/storage/workoutStorage';
+import {
+    deleteWorkoutSession,
+    getWorkoutHistory,
+    getRecentWeek,
+} from '../../src/services/storage/workoutStorage';
 import { ExerciseMetadata } from '../../src/types/exercise.types';
 import { WorkoutSession } from '../../src/types/workout.types';
 import { formatDate, formatDuration, formatVolume, getRpeTextClass } from '../../src/utils/formatters';
@@ -27,14 +33,14 @@ import { formatDate, formatDuration, formatVolume, getRpeTextClass } from '../..
 const STAT_CARDS = [
     {
         icon: 'bar-chart-outline' as const,
-        title: 'Volume Trend',
-        desc: 'Weekly volume over the last 8 weeks',
+        title: 'Hacim değişimi',
+        desc: 'Son 8 haftanın antrenman hacmi',
         route: '/analyse/volume',
     },
     {
         icon: 'radio-button-on-outline' as const,
-        title: 'Muscle Split',
-        desc: 'Volume distribution by muscle group',
+        title: 'Kas dağılımı',
+        desc: 'Kas gruplarına göre hacim',
         route: '/analyse/muscle-split',
     },
 ];
@@ -42,10 +48,15 @@ const STAT_CARDS = [
 /* ──────────────────────── main screen ────────────────────────── */
 
 export default function AnalyseScreen() {
+    const unit = useUserStore((s) => s.weightUnit);
     const router = useRouter();
+    const historyRevision = useWorkoutStore((state) => state.historyRevision);
     const [history, setHistory] = useState<WorkoutSession[]>([]);
     const [exerciseMap, setExerciseMap] = useState<Map<string, ExerciseMetadata>>(new Map());
     const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [week, setWeek] = useState<WorkoutSession[]>([]);
+    const [loadError, setLoadError] = useState(false);
+    const [retry, setRetry] = useState(0);
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const INITIAL_HISTORY_COUNT = 5;
     const PAGE_SIZE = 10;
@@ -55,52 +66,48 @@ export default function AnalyseScreen() {
         useCallback(() => {
             let cancelled = false;
             const load = async () => {
-                setIsLoading(true);
+                setLoadError(false);
                 try {
-                    const [sessions, exercises] = await Promise.all([
-                        getWorkoutHistory(),
+                    const [sessions, exercises, recent] = await Promise.all([
+                        getWorkoutHistory(visibleCount + 1),
                         getAllExercises(),
+                        getRecentWeek(),
                     ]);
                     if (cancelled) return;
                     setHistory(sessions);
+                    setWeek(recent);
                     setExerciseMap(new Map(exercises.map((e) => [e.id, e])));
                 } catch (error) {
-                    console.error('Failed to load analyse data:', error);
+                    if (!cancelled) setLoadError(true);
                 } finally {
                     if (!cancelled) setIsLoading(false);
                 }
             };
             load();
-            return () => { cancelled = true; };
-        }, [])
+            return () => {
+                cancelled = true;
+            };
+        }, [historyRevision, visibleCount, retry]),
     );
 
-    const heatmap = useMemo(
-        () => computeWeeklyMuscleHeatmap(history, exerciseMap),
-        [history, exerciseMap]
-    );
+    const heatmap = useMemo(() => computeWeeklyMuscleHeatmap(week, exerciseMap), [week, exerciseMap]);
 
     const toggleExpand = (sessionId: string) => {
         setExpanded((prev) => ({ ...prev, [sessionId]: !prev[sessionId] }));
     };
 
     const handleDelete = (session: WorkoutSession) => {
-        Alert.alert(
-            'Delete Workout',
-            `Delete "${session.name}"? This cannot be undone.`,
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await deleteWorkoutSession(session.id);
-                        setHistory((prev) => prev.filter((s) => s.id !== session.id));
-                        deleteWorkoutFromBackend(session.id).catch(() => {});
-                    },
+        Alert.alert('Antrenmanı sil', `“${session.name}” silinsin mi? Bu işlem geri alınamaz.`, [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+                text: 'Sil',
+                style: 'destructive',
+                onPress: async () => {
+                    await deleteWorkoutSession(session.id);
+                    setRetry((x) => x + 1);
                 },
-            ]
-        );
+            },
+        ]);
     };
 
     /* ═══════════════════ LOADING STATE ═══════════════════════ */
@@ -108,7 +115,7 @@ export default function AnalyseScreen() {
         return (
             <View style={styles.root}>
                 <AnimatedBackground />
-                <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+                <SafeAreaView edges={['top']} style={{ flex: 1 }}>
                     <ScrollView scrollEnabled={false} contentContainerStyle={{ paddingBottom: 100 }}>
                         {/* Header */}
                         <View className="px-5 pt-3 pb-4">
@@ -125,7 +132,7 @@ export default function AnalyseScreen() {
                             <SkeletonBox height={62} borderRadius={16} style={{ marginBottom: 8 }} />
                         </View>
                         {/* Divider */}
-                        <View className="h-px bg-white/10 mx-5 mb-4" />
+                        <View className="h-px bg-surface mx-5 mb-4" />
                         {/* History header */}
                         <View className="px-5 mb-3">
                             <SkeletonBox width={130} height={16} borderRadius={6} />
@@ -143,15 +150,27 @@ export default function AnalyseScreen() {
     }
 
     /* ═══════════════════ EMPTY STATE ═════════════════════════ */
+    if (loadError)
+        return (
+            <SafeAreaView className="flex-1 bg-canvas items-center justify-center">
+                <Text className="text-ink">Geçmiş okunamadı.</Text>
+                <Pressable accessibilityRole="button" className="p-4" onPress={() => setRetry((x) => x + 1)}>
+                    <Text className="text-brand">Tekrar dene</Text>
+                </Pressable>
+            </SafeAreaView>
+        );
     if (history.length === 0) {
         return (
             <View style={styles.root}>
                 <AnimatedBackground />
-                <SafeAreaView edges={["top"]} style={{ flex: 1, justifyContent: "center", alignItems: "center", paddingHorizontal: 24 }}>
-                    <Ionicons name="analytics-outline" size={64} color="#3A3A3C" />
-                    <Text className="text-white text-xl font-outfit-bold mt-4 text-center">No data yet</Text>
-                    <Text className="text-[#8E8E93] text-sm mt-2 text-center">
-                        Complete your first workout to see analytics here.
+                <SafeAreaView
+                    edges={['top']}
+                    style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 }}
+                >
+                    <Ionicons name="analytics-outline" size={64} color={Colors.muted} />
+                    <Text className="text-ink text-xl font-outfit-bold mt-4 text-center">Henüz kayıt yok</Text>
+                    <Text className="text-muted text-sm mt-2 text-center">
+                        İlk antrenmanını bitirdiğinde gelişimini burada görebilirsin.
                     </Text>
                 </SafeAreaView>
             </View>
@@ -162,7 +181,7 @@ export default function AnalyseScreen() {
     return (
         <View style={styles.root}>
             <AnimatedBackground />
-            <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+            <SafeAreaView edges={['top']} style={{ flex: 1 }}>
                 <ScrollView
                     className="flex-1"
                     contentContainerStyle={{ paddingBottom: 100 }}
@@ -170,17 +189,17 @@ export default function AnalyseScreen() {
                 >
                     {/* ── HEADER ──────────────────────────────── */}
                     <View className="px-5 pt-3 pb-4">
-                        <Text className="text-white text-2xl font-outfit-bold">Analyse</Text>
+                        <Text className="text-ink text-2xl font-outfit-bold">Gelişim</Text>
                     </View>
 
                     {/* ── BODY HEAT MAP ───────────────────────── */}
                     <View className="px-4 mb-2">
                         <View className="flex-row items-center justify-between mb-2 px-1">
-                            <Text className="text-[#8E8E93] text-xs font-outfit-semibold uppercase tracking-wider">
-                                Last 7 Days
+                            <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider">
+                                Son 7 gün
                             </Text>
                             {heatmap.length === 0 && (
-                                <Text className="text-[#3A3A3C] text-xs italic">No workouts this week</Text>
+                                <Text className="text-muted text-xs italic">Bölgesel set kaydı yok</Text>
                             )}
                         </View>
                         <View className="flex-row justify-center">
@@ -188,25 +207,28 @@ export default function AnalyseScreen() {
                                 data={heatmap.map((m) => ({ slug: m.slug, intensity: m.intensity }))}
                                 side="front"
                                 scale={0.9}
-                                colors={['#FF6000', '#FF3B00', '#CC2200']}
-                                defaultFill="#2C2C2E"
+                                colors={['#ADB9FF', '#7285F1', Colors.brand]}
+                                defaultFill={Colors.line}
                                 border="none"
                             />
                             <Body
                                 data={heatmap.map((m) => ({ slug: m.slug, intensity: m.intensity }))}
                                 side="back"
                                 scale={0.9}
-                                colors={['#FF6000', '#FF3B00', '#CC2200']}
-                                defaultFill="#2C2C2E"
+                                colors={['#ADB9FF', '#7285F1', Colors.brand]}
+                                defaultFill={Colors.line}
                                 border="none"
                             />
                         </View>
                     </View>
 
+                    <Text className="text-muted text-xs text-center mb-4">
+                        Son 7 gün · 1–3, 4–7 ve 8+ bölgesel çalışma seti
+                    </Text>
                     {/* ── STATISTICS CARDS ────────────────────── */}
                     <View className="px-4 mb-4">
-                        <Text className="text-[#8E8E93] text-xs font-outfit-semibold uppercase tracking-wider mb-2 px-1">
-                            Statistics
+                        <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-2 px-1">
+                            İstatistikler
                         </Text>
                         {STAT_CARDS.map((card) => (
                             <Pressable
@@ -214,28 +236,41 @@ export default function AnalyseScreen() {
                                 onPress={() => router.push(card.route as never)}
                                 className="active:opacity-70"
                             >
-                                <View style={styles.statCard} className="flex-row items-center px-4 py-3.5 mb-2">
+                                <View
+                                    style={styles.statCard}
+                                    className="flex-row items-center px-4 py-3.5 mb-2"
+                                >
                                     <View style={styles.statIcon} className="mr-3">
-                                        <Ionicons name={card.icon} size={20} color="#FF6000" />
+                                        <Ionicons name={card.icon} size={20} color={Colors.brand} />
                                     </View>
                                     <View className="flex-1">
-                                        <Text className="text-white font-outfit-semibold text-sm">{card.title}</Text>
-                                        <Text className="text-[#8E8E93] text-xs mt-0.5">{card.desc}</Text>
+                                        <Text className="text-ink font-outfit-semibold text-sm">
+                                            {card.title}
+                                        </Text>
+                                        <Text className="text-muted text-xs mt-0.5">{card.desc}</Text>
                                     </View>
-                                    <Ionicons name="chevron-forward" size={16} color="#3A3A3C" />
+                                    <Ionicons name="chevron-forward" size={16} color={Colors.muted} />
                                 </View>
                             </Pressable>
                         ))}
                     </View>
 
                     {/* ── DIVIDER ─────────────────────────────── */}
-                    <View className="h-px bg-white/10 mx-5 mb-4" />
+                    <View className="h-px bg-surface mx-5 mb-4" />
 
                     {/* ── HISTORY HEADER ──────────────────────── */}
                     <View className="px-5 mb-3">
-                        <Text className="text-white text-base font-outfit-semibold">
-                            Workout History
-                        </Text>
+                        <Text className="text-ink text-base font-outfit-semibold">Antrenman geçmişi</Text>
+                        <Pressable
+                            accessibilityRole="link"
+                            onPress={() => router.push('/analyse/dumbbell')}
+                            style={{ minHeight: 48, justifyContent: 'center' }}
+                        >
+                            <Text className="text-brand text-sm">Eski dambıl kayıtlarını incele →</Text>
+                        </Pressable>
+                        {progressLabel(week) ? (
+                            <Text className="text-muted text-sm mt-2">Son 7 gün · {progressLabel(week)}</Text>
+                        ) : null}
                     </View>
 
                     {/* ── SESSION CARDS ───────────────────────── */}
@@ -247,58 +282,102 @@ export default function AnalyseScreen() {
                             return (
                                 <Pressable
                                     key={session.id}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ expanded: isExpanded }}
                                     onPress={() => toggleExpand(session.id)}
                                     className="mb-3 active:opacity-90"
                                 >
                                     <View style={styles.card} className="flex-row overflow-hidden">
-                                        <View className={`w-1.5 ${highRpe ? 'bg-red-500' : 'bg-[#FF6000]'}`} />
+                                        <View className={`w-1.5 ${highRpe ? 'bg-red-500' : 'bg-brand'}`} />
                                         <View className="flex-1 p-4">
                                             <View className="flex-row items-center justify-between mb-1">
-                                                <Text className="text-[#8E8E93] text-xs">
+                                                <Text className="text-muted text-xs">
                                                     {formatDate(session.startTime)}
                                                 </Text>
-                                                <View className="bg-[#FF6000]/15 rounded-full px-2.5 py-0.5">
-                                                    <Text className="text-[#FF6000] text-xs font-outfit-semibold">
-                                                        {session.logs.length} exercise{session.logs.length !== 1 ? 's' : ''}
+                                                <View className="bg-tint rounded-full px-2.5 py-0.5">
+                                                    <Text className="text-brand text-xs font-outfit-semibold">
+                                                        {session.logs.length} hareket
                                                     </Text>
                                                 </View>
                                             </View>
-                                            <Text className="text-white text-lg font-outfit-bold mb-2">
+                                            <Text className="text-ink text-lg font-outfit-bold mb-2">
                                                 {session.name}
                                             </Text>
+                                            {progressLabel([session]) ? (
+                                                <Text className="text-brand text-sm mb-2">
+                                                    {progressLabel([session])}
+                                                </Text>
+                                            ) : null}
                                             <View className="flex-row items-center gap-4">
                                                 <View className="flex-row items-center gap-1">
-                                                    <Ionicons name="barbell-outline" size={14} color="#8E8E93" />
-                                                    <Text className="text-[#8E8E93] text-xs">
-                                                        {formatVolume(session.volumeKg)} kg
+                                                    <Ionicons
+                                                        name="barbell-outline"
+                                                        size={14}
+                                                        color={Colors.muted}
+                                                    />
+                                                    <Text className="text-muted text-xs">
+                                                        {activitySummary(session, unit)}
                                                     </Text>
                                                 </View>
                                                 <View className="flex-row items-center gap-1">
-                                                    <Ionicons name="speedometer-outline" size={14} color="#8E8E93" />
-                                                    <Text className="text-[#8E8E93] text-xs">
+                                                    <Ionicons
+                                                        name="speedometer-outline"
+                                                        size={14}
+                                                        color={Colors.muted}
+                                                    />
+                                                    <Text className="text-muted text-xs">
                                                         RPE {session.averageRPE ?? '-'}
                                                     </Text>
                                                 </View>
                                                 <View className="flex-row items-center gap-1">
-                                                    <Ionicons name="time-outline" size={14} color="#8E8E93" />
-                                                    <Text className="text-[#8E8E93] text-xs">
-                                                        {formatDuration(session.startTime, session.endTime)}
+                                                    <Ionicons
+                                                        name="time-outline"
+                                                        size={14}
+                                                        color={Colors.muted}
+                                                    />
+                                                    <Text className="text-muted text-xs">
+                                                        {clock(
+                                                            Math.round(
+                                                                activityMetrics(
+                                                                    session,
+                                                                    Math.max(
+                                                                        0,
+                                                                        Date.parse(
+                                                                            session.endTime ??
+                                                                                session.startTime,
+                                                                        ) - Date.parse(session.startTime),
+                                                                    ) / 1000,
+                                                                    unit,
+                                                                ).duration,
+                                                            ),
+                                                        )}
                                                     </Text>
                                                 </View>
                                             </View>
 
                                             {isExpanded && (
-                                                <View className="mt-4 border-t border-[#3A3A3C] pt-3">
+                                                <View className="mt-4 border-t border-line pt-3">
                                                     {session.logs.map((log) => (
                                                         <View key={log.id} className="mb-4">
-                                                            <Text className="text-[#FF6000] font-outfit-bold text-base mb-2">
-                                                                {exerciseMap.get(log.exerciseId)?.name ?? log.exerciseId}
+                                                            <Text className="text-brand font-outfit-bold text-base mb-2">
+                                                                {exerciseMap.get(log.exerciseId)?.name ??
+                                                                    log.exerciseId}
                                                             </Text>
+                                                            {log.target && (
+                                                                <Text className="text-muted text-xs mb-2">
+                                                                    {targetSummary(log, unit)}
+                                                                </Text>
+                                                            )}
                                                             <View className="flex-row mb-1 px-1">
-                                                                <Text className="text-[#8E8E93] text-xs font-outfit-semibold w-10">SET</Text>
-                                                                <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">WEIGHT</Text>
-                                                                <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">REPS</Text>
-                                                                <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">RPE</Text>
+                                                                <Text className="text-muted text-xs font-outfit-semibold w-10">
+                                                                    SET
+                                                                </Text>
+                                                                <Text className="text-muted text-xs font-outfit-semibold flex-1 text-center">
+                                                                    ÖLÇÜM
+                                                                </Text>
+                                                                <Text className="text-muted text-xs font-outfit-semibold w-12 text-center">
+                                                                    RPE
+                                                                </Text>
                                                             </View>
                                                             {log.sets.map((s) => {
                                                                 const isHot = (s.rpe ?? 0) > 8.5;
@@ -307,10 +386,15 @@ export default function AnalyseScreen() {
                                                                         key={s.id}
                                                                         className={`flex-row items-center py-1.5 px-1 ${isHot ? 'bg-red-500/10 rounded-lg' : ''}`}
                                                                     >
-                                                                        <Text className="text-[#8E8E93] w-10 text-sm">{s.setNumber}</Text>
-                                                                        <Text className="text-white flex-1 text-center text-sm">{s.weightKg} kg</Text>
-                                                                        <Text className="text-white flex-1 text-center text-sm">{s.reps}</Text>
-                                                                        <Text className={`flex-1 text-center text-sm font-outfit-semibold ${getRpeTextClass(s.rpe)}`}>
+                                                                        <Text className="text-muted w-10 text-sm">
+                                                                            {s.setNumber}
+                                                                        </Text>
+                                                                        <Text className="text-ink flex-1 text-center text-sm">
+                                                                            {measurementSummary(s, unit)}
+                                                                        </Text>
+                                                                        <Text
+                                                                            className={`w-12 text-center text-sm font-outfit-semibold ${getRpeTextClass(s.rpe)}`}
+                                                                        >
                                                                             {s.rpe ?? '-'}
                                                                         </Text>
                                                                     </View>
@@ -323,19 +407,29 @@ export default function AnalyseScreen() {
                                             {isExpanded && (
                                                 <View className="mt-4 flex-row gap-3">
                                                     <Pressable
-                                                        onPress={() => router.push(`/workout/${session.id}` as never)}
-                                                        className="flex-1 border border-[#FF6000] rounded-full py-2.5 items-center flex-row justify-center active:opacity-70"
+                                                        onPress={() =>
+                                                            router.push(`/workout/${session.id}` as never)
+                                                        }
+                                                        className="flex-1 border border-brand rounded-full py-2.5 items-center flex-row justify-center active:opacity-70"
                                                     >
-                                                        <Text className="text-[#FF6000] font-outfit-bold text-sm mr-2">
-                                                            View Details
+                                                        <Text className="text-brand font-outfit-bold text-sm mr-2">
+                                                            Ayrıntılar
                                                         </Text>
-                                                        <Ionicons name="arrow-forward" size={14} color="#FF6000" />
+                                                        <Ionicons
+                                                            name="arrow-forward"
+                                                            size={14}
+                                                            color={Colors.brand}
+                                                        />
                                                     </Pressable>
                                                     <Pressable
                                                         onPress={() => handleDelete(session)}
                                                         className="border border-red-500/40 rounded-full px-4 py-2.5 items-center justify-center active:opacity-70"
                                                     >
-                                                        <Ionicons name="trash-outline" size={16} color="#FF453A" />
+                                                        <Ionicons
+                                                            name="trash-outline"
+                                                            size={16}
+                                                            color={Colors.negative}
+                                                        />
                                                     </Pressable>
                                                 </View>
                                             )}
@@ -344,7 +438,7 @@ export default function AnalyseScreen() {
                                             <Ionicons
                                                 name={isExpanded ? 'chevron-down' : 'chevron-forward'}
                                                 size={18}
-                                                color="#8E8E93"
+                                                color={Colors.muted}
                                             />
                                         </View>
                                     </View>
@@ -354,13 +448,13 @@ export default function AnalyseScreen() {
 
                         {visibleCount < history.length && (
                             <Pressable
-                                onPress={() => setVisibleCount((c) => Math.min(c + PAGE_SIZE, history.length))}
+                                onPress={() => setVisibleCount((c) => c + PAGE_SIZE)}
                                 className="mb-3 py-3 items-center flex-row justify-center gap-2 active:opacity-70"
                             >
-                                <Text className="text-[#FF6000] font-outfit-semibold text-sm">
-                                    Show {Math.min(PAGE_SIZE, history.length - visibleCount)} more
+                                <Text className="text-brand font-outfit-semibold text-sm">
+                                    Daha eski kayıtları göster
                                 </Text>
-                                <Ionicons name="chevron-down" size={14} color="#FF6000" />
+                                <Ionicons name="chevron-down" size={14} color={Colors.brand} />
                             </Pressable>
                         )}
                         {visibleCount > INITIAL_HISTORY_COUNT && (
@@ -368,8 +462,8 @@ export default function AnalyseScreen() {
                                 onPress={() => setVisibleCount(INITIAL_HISTORY_COUNT)}
                                 className="mb-3 py-3 items-center flex-row justify-center gap-2 active:opacity-70"
                             >
-                                <Text className="text-[#8E8E93] font-outfit-semibold text-sm">Show less</Text>
-                                <Ionicons name="chevron-up" size={14} color="#8E8E93" />
+                                <Text className="text-muted font-outfit-semibold text-sm">Daha az göster</Text>
+                                <Ionicons name="chevron-up" size={14} color={Colors.muted} />
                             </Pressable>
                         )}
                     </View>
@@ -382,25 +476,25 @@ export default function AnalyseScreen() {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
     },
     card: {
-        backgroundColor: 'rgba(255,255,255,0.04)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.08)',
+        borderColor: Colors.line,
         borderRadius: 16,
     },
     statCard: {
-        backgroundColor: 'rgba(255,255,255,0.04)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.08)',
+        borderColor: Colors.line,
         borderRadius: 16,
     },
     statIcon: {
         width: 38,
         height: 38,
         borderRadius: 19,
-        backgroundColor: 'rgba(255,96,0,0.12)',
+        backgroundColor: 'rgba(64,83,223,0.12)',
         alignItems: 'center',
         justifyContent: 'center',
     },

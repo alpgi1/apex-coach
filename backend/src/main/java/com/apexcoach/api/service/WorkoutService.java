@@ -26,6 +26,7 @@ public class WorkoutService {
 
     private final WorkoutSessionRepository workoutSessionRepository;
     private final ExerciseRepository exerciseRepository;
+    private final DeletionLedger ledger;
     private final AuthenticatedUserService authenticatedUserService;
 
     // ── CREATE ───────────────────────────────────────────────
@@ -34,17 +35,24 @@ public class WorkoutService {
     public WorkoutResponse create(CreateWorkoutRequest request) {
         User user = authenticatedUserService.getCurrentUser();
 
+        if (request.clientId() != null) {
+            ledger.guard(user, "workout", request.clientId());
+            var existing = workoutSessionRepository.findByUserAndClientId(user, request.clientId());
+            if (existing.isPresent()) return WorkoutResponse.from(existing.get());
+        }
         WorkoutSession session = WorkoutSession.builder()
+                .clientId(request.clientId())
                 .user(user)
                 .name(request.name())
                 .startTime(request.startTime())
                 .endTime(request.endTime())
                 .bodyweightKg(request.bodyweightKg())
+                .skippedTargets(request.skippedTargets())
                 .notes(request.notes())
                 .build();
 
         for (CreateExerciseLogRequest logReq : request.logs()) {
-            Exercise exercise = exerciseRepository.findById(logReq.exerciseId())
+            Exercise exercise = exerciseRepository.findById(logReq.exerciseId()).filter(e -> e.visibleTo(user))
                     .orElseThrow(() -> new ResourceNotFoundException("Exercise", "id", logReq.exerciseId()));
 
             ExerciseLog log = ExerciseLog.builder()
@@ -52,12 +60,15 @@ public class WorkoutService {
                     .exercise(exercise)
                     .sortOrder(logReq.order())
                     .notes(logReq.notes())
+                    .planTarget(logReq.planTarget())
+                    .station(logReq.station())
                     .build();
 
             for (CreateWorkoutSetRequest setReq : logReq.sets()) {
                 WorkoutSet set = WorkoutSet.builder()
                         .exerciseLog(log)
                         .setNumber(setReq.setNumber())
+                        .metric(setReq.metric())
                         .weightKg(setReq.weightKg())
                         .reps(setReq.reps())
                         .rpe(setReq.rpe())
@@ -82,11 +93,16 @@ public class WorkoutService {
 
     public Page<WorkoutResponse> getAll(Pageable pageable) {
         User user = authenticatedUserService.getCurrentUser();
-        return workoutSessionRepository.findByUserOrderByStartTimeDesc(user, pageable)
+        return workoutSessionRepository.findByUserOrderByStartTimeDescIdDesc(user, pageable)
                 .map(WorkoutResponse::from);
     }
 
     // ── READ (single — ownership check) ────────────────────────
+
+    public Page<WorkoutResponse> getOlder(java.time.Instant beforeTime, java.util.UUID beforeId, Pageable pageable) {
+        return workoutSessionRepository.findOlder(authenticatedUserService.getCurrentUser(), beforeTime, beforeId, pageable)
+                .map(WorkoutResponse::from);
+    }
 
     public WorkoutResponse getById(java.util.UUID id) {
         User user = authenticatedUserService.getCurrentUser();
@@ -104,6 +120,7 @@ public class WorkoutService {
         WorkoutSession session = workoutSessionRepository.findById(id)
                 .filter(s -> s.getUser().getId().equals(user.getId()))
                 .orElseThrow(() -> new ResourceNotFoundException("WorkoutSession", "id", id));
+        ledger.record(user, "workout", session.getId(), session.getClientId());
         workoutSessionRepository.delete(session);
     }
 
@@ -112,7 +129,7 @@ public class WorkoutService {
     private void computeVolume(WorkoutSession session) {
         BigDecimal total = session.getLogs().stream()
                 .flatMap(log -> log.getSets().stream())
-                .filter(s -> s.getSetType() == SetType.WORKING && s.isCompleted())
+                .filter(s -> (s.getSetType() == SetType.WORKING || s.getSetType() == SetType.DROP) && s.isCompleted())
                 .map(s -> s.getWeightKg().multiply(BigDecimal.valueOf(s.getReps())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         session.setVolumeKg(total);
@@ -121,7 +138,7 @@ public class WorkoutService {
     private void computeAverageRpe(WorkoutSession session) {
         List<BigDecimal> rpeValues = session.getLogs().stream()
                 .flatMap(log -> log.getSets().stream())
-                .filter(s -> s.getSetType() == SetType.WORKING && s.isCompleted() && s.getRpe() != null)
+                .filter(s -> (s.getSetType() == SetType.WORKING || s.getSetType() == SetType.DROP) && s.isCompleted() && s.getRpe() != null)
                 .map(WorkoutSet::getRpe)
                 .toList();
 

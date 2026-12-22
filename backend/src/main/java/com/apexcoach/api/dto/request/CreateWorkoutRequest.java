@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.List;
 
 public record CreateWorkoutRequest(
+        java.util.UUID clientId,
 
         @NotBlank(message = "Name is required")
         @Size(max = 100, message = "Name must be at most 100 characters")
@@ -26,5 +27,14 @@ public record CreateWorkoutRequest(
 
         @NotEmpty(message = "Workout must have at least one exercise")
         @Valid
-        List<CreateExerciseLogRequest> logs
-) {}
+        List<CreateExerciseLogRequest> logs,
+        @Size(max=100000) String skippedTargets
+) {
+    @AssertTrue(message = "Confirm at least one set and check the end time")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isValidSession() {
+        return (endTime == null || startTime == null || !endTime.isBefore(startTime))
+                && logs != null && logs.stream().allMatch(log -> log != null && log.sets() != null
+                && log.sets().stream().anyMatch(s -> s != null && s.isCompleted()));
+    }
+}

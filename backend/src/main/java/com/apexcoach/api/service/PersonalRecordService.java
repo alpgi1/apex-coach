@@ -17,6 +17,8 @@ import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import com.apexcoach.api.dto.response.PersonalRecordResponse.Attempt;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -32,27 +34,17 @@ public class PersonalRecordService {
     public PersonalRecordResponse getForExercise(UUID exerciseId) {
         User user = authenticatedUserService.getCurrentUser();
         Exercise exercise = exerciseRepository.findById(exerciseId)
+                .filter(e -> e.visibleTo(user))
                 .orElseThrow(() -> new ResourceNotFoundException("Exercise", "id", exerciseId));
 
         List<WorkoutSet> sets = workoutSetRepository
                 .findByExerciseLogExerciseIdAndExerciseLogSessionUser(exerciseId, user)
                 .stream()
                 .filter(s -> s.getSetType() == SetType.WORKING
-                        && s.isCompleted()
-                        && s.getWeightKg().compareTo(BigDecimal.ZERO) > 0
-                        && s.getReps() > 0)
+                        && s.isCompleted() && (s.getReps() > 0 || s.getMetric()!=null))
                 .toList();
 
-        if (sets.isEmpty()) {
-            return new PersonalRecordResponse(
-                    exercise.getId(), exercise.getName(), null, null, null);
-        }
-
-        WorkoutSet best = sets.stream()
-                .max(Comparator.comparing(s -> epley(s.getWeightKg(), s.getReps())))
-                .orElseThrow();
-
-        return buildResponse(exercise.getId(), exercise.getName(), best);
+        return buildResponse(exerciseId,exercise.getName(),sets);
     }
 
     public List<PersonalRecordResponse> getAllForUser() {
@@ -61,9 +53,7 @@ public class PersonalRecordService {
         List<WorkoutSet> allSets = workoutSetRepository.findAllWithExerciseByUser(user)
                 .stream()
                 .filter(s -> s.getSetType() == SetType.WORKING
-                        && s.isCompleted()
-                        && s.getWeightKg().compareTo(BigDecimal.ZERO) > 0
-                        && s.getReps() > 0)
+                        && s.isCompleted() && (s.getReps() > 0 || s.getMetric()!=null))
                 .toList();
 
         Map<UUID, List<WorkoutSet>> byExercise = allSets.stream()
@@ -71,24 +61,77 @@ public class PersonalRecordService {
 
         return byExercise.entrySet().stream()
                 .map(entry -> {
-                    WorkoutSet best = entry.getValue().stream()
-                            .max(Comparator.comparing(s -> epley(s.getWeightKg(), s.getReps())))
-                            .orElseThrow();
-                    String name = best.getExerciseLog().getExercise().getName();
-                    return buildResponse(entry.getKey(), name, best);
+                    String name = entry.getValue().getFirst().getExerciseLog().getExercise().getName();
+                    return buildResponse(entry.getKey(),name,entry.getValue());
                 })
                 .toList();
     }
 
     // Epley formula: weight * (1 + reps / 30)
     private BigDecimal epley(BigDecimal weight, int reps) {
-        return weight.multiply(BigDecimal.ONE.add(
-                BigDecimal.valueOf(reps).divide(BigDecimal.valueOf(30), 4, RoundingMode.HALF_UP)));
+        if(reps==1) return weight;
+        return weight.multiply(BigDecimal.valueOf(30L+reps)).divide(BigDecimal.valueOf(30),8,RoundingMode.HALF_UP);
     }
 
-    private PersonalRecordResponse buildResponse(UUID exerciseId, String exerciseName, WorkoutSet best) {
-        BigDecimal estimated1rm = epley(best.getWeightKg(), best.getReps())
-                .setScale(2, RoundingMode.HALF_UP);
-        return new PersonalRecordResponse(exerciseId, exerciseName, best.getWeightKg(), best.getReps(), estimated1rm);
+    private static java.time.Instant date(WorkoutSet set) {
+        return set.getExerciseLog()==null ? null : set.getExerciseLog().getSession().getStartTime();
+    }
+
+    private static UUID sessionId(WorkoutSet set) {
+        return set.getExerciseLog()==null ? null : set.getExerciseLog().getSession().getId();
+    }
+
+    private PersonalRecordResponse buildResponse(UUID id,String name,List<WorkoutSet> sets) {
+        Comparator<WorkoutSet> earliest = Comparator.comparing(PersonalRecordService::date,
+                        Comparator.nullsFirst(Comparator.reverseOrder()))
+                .thenComparing(WorkoutSet::getId,Comparator.nullsFirst(Comparator.reverseOrder()));
+        var loaded = sets.stream().filter(s -> s.getReps()>0 && s.getWeightKg().signum()>0).toList();
+        WorkoutSet heaviest = loaded.stream().max(Comparator.comparing(WorkoutSet::getWeightKg)
+                .thenComparing(earliest)).orElse(null);
+        WorkoutSet estimate = loaded.stream().filter(s -> s.getReps()<=10)
+                .filter(s -> s.getMetric()==null || ("strength".equals(s.getMetric().kind())
+                        && s.getMetric().leftReps()==null && !"alternating".equals(s.getMetric().loadMode())))
+                .max(Comparator.comparing((WorkoutSet s)->epley(s.getWeightKg(),s.getReps()))
+                        .thenComparing(earliest)).orElse(null);
+
+        Map<String,Attempt> records = new LinkedHashMap<>();
+        for (WorkoutSet set : sets.stream().sorted(earliest.reversed()).toList()) {
+            var metric = set.getMetric();
+            if (metric != null && metric.durationSec()!=null) {
+                add(records,set,"activeDuration", BigDecimal.valueOf(metric.durationSec()),"s");
+            }
+            if (metric != null && metric.distanceM()!=null) {
+                if ("carry".equals(metric.kind())) {
+                    add(records,set,"carry",set.getWeightKg().multiply(metric.distanceM()),"kg·m");
+                } else {
+                    add(records,set,"distance",metric.distanceM(),"m");
+                }
+            }
+            if(set.getReps()>0 && set.getWeightKg().signum()>0){
+                add(records,set,"externalLoad",set.getWeightKg(),"kg");
+            }
+            if(set.getReps()>0){
+                String key = "reps";
+                if (metric!=null && metric.assistanceKg()!=null) {
+                    key = "assistedReps@" + metric.assistanceKg().stripTrailingZeros().toPlainString()+"kg";
+                }
+                add(records,set,key,BigDecimal.valueOf(set.getReps()),"rep");
+            }
+        }
+        return new PersonalRecordResponse(id,name,
+                heaviest==null ? null : heaviest.getWeightKg(),heaviest==null ? null : heaviest.getReps(),
+                estimate==null ? null : epley(estimate.getWeightKg(),estimate.getReps()).setScale(2,RoundingMode.HALF_UP),
+                heaviest==null ? null : date(heaviest),estimate==null ? null : date(estimate),
+                heaviest==null ? null : sessionId(heaviest),estimate==null ? null : sessionId(estimate),
+                heaviest==null ? null : heaviest.getId(),estimate==null ? null : estimate.getId(),
+                List.copyOf(records.values()));
+    }
+
+    private void add(Map<String,Attempt> best, WorkoutSet set, String key, BigDecimal score, String unit) {
+        String station = set.getExerciseLog()==null ? null : set.getExerciseLog().getStation();
+        String group = key + ":" + (station==null?"":station.trim().toLowerCase(java.util.Locale.forLanguageTag("tr")));
+        if (score.signum()>0 && (!best.containsKey(group) || best.get(group).score().compareTo(score)<0)) {
+            best.put(group,new Attempt(key,score,unit,date(set),sessionId(set),set.getId(), station));
+        }
     }
 }

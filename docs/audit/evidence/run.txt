@@ -1,0 +1,113 @@
+Apex Coach — local test snapshot 4b84181
+Baseline tsc --noEmit
+     81 error TS2322
+    428 error TS2769
+tsc --noEmit --types nativewind/types: exit 0
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.93 s -- in com.apexcoach.api.service.PersonalRecordServiceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.169 s -- in com.apexcoach.api.service.WorkoutServiceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.21 s -- in com.apexcoach.api.controller.WorkoutControllerTest
+2026-12-22T16:30:59.899+03:00  INFO 2817 --- [apex-coach-api] [           main] o.f.core.internal.command.DbMigrate      : Successfully applied 11 migrations to schema "public", now at version v11 (execution time 00:00.483s)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 37.44 s -- in com.apexcoach.api.ApexCoachApiApplicationTests
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 38.66 s -- in com.apexcoach.api.WorkoutContractProbeTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+Android Bundled 245718ms node_modules/expo-router/entry.js (2160 modules)
+Metro error: node_modules/react-native-css-interop/.cache/web.css: Loading PostCSS "@tailwindcss/postcss" plugin failed: Cannot find module '@tailwindcss/postcss'
+Design checks (overflow delta by width):
+320 [0, 0, 0]
+375 [0, 0, 0]
+390 [0, 0, 0]
+768 [0, 0, 0]
+941 [0, 0, 0]
+1024 [0, 0, 0]
+1200 [0, 0, 0]
+free-exercise-db (dist/exercises.json) SHA256
+92bc8e1dc8f083023edfdf3e10eae7e829e9f64d3d3631d7d268b438b38dc248  free.json
+Test SQL rows
+ui4.log:DB [{'weightKg': 0, 'reps': 0, 'isCompleted': 1}]
+more.log:DB [{'weightKg': 12, 'reps': 10, 'isCompleted': 1}]
+more.log:DB [{'weightKg': 12, 'reps': 10, 'isCompleted': 1}]
+empty [{'id': 'fe25a9c7-d1b5-4656-be66-1608f3e422a0', 'volumeKg': 120}, {'id': 'a4d03402-1350-4ac2-8200-8a58e0fa49e7', 'volumeKg': 0}]
+Catalog
+local only [] remote only [
+  'Ab Wheel Rollout',
+  'Deadlift',
+  'Dumbbell Fly',
+  'Dumbbell Tricep Kickback',
+  'Hanging Leg Raise',
+  'Incline Dumbbell Press',
+  'Power Clean',
+  'Push Up'
+]
+distinct local names 176 slots missing backend []
+synced 184 instructions 117 gifs 77 empty 39
+missing backend id [
+  [ 'Dumbbell Lateral Raise', 'a2000000-0000-0000-0000-000000000039' ]
+]
+dup [ 'a1000000-0000-0000-0000-000000000019' ]
+orphan after []
+metadata differences [
+  'Barbell Bench Press',
+  'Barbell Curl',
+  'Barbell Row',
+  'Barbell Squat',
+  'Bulgarian Split Squat',
+  'Cable Crunch',
+  'Cable Fly',
+  'Dumbbell Curl',
+  'Dumbbell Shoulder Press',
+  'Face Pull',
+  'Incline Barbell Press',
+  'Lat Pulldown',
+  'Leg Curl',
+  'Leg Extension',
+  'Leg Press',
+  'Overhead Press',
+  'Pull Up',
+  'Romanian Deadlift',
+  'Seated Cable Row',
+  'Skull Crusher',
+  'Tricep Pushdown'
+]
+[
+  [ 'Arnold Press', 'Arnold Dumbbell Press' ],
+  [ 'Assisted Pull Up', 'Band Assisted Pull-Up' ],
+  [ 'Barbell Bench Press', 'Barbell Bench Press - Medium Grip' ],
+  [ 'Barbell Row', 'Upright Barbell Row' ],
+  [ 'Bench Dip', 'Bench Dips' ],
+  [ 'Box Jump', 'Box Jump (Multiple Response)' ],
+  [ 'Burpee', 'Burpees' ],
+  [ 'Cable Curl', 'Cable Preacher Curl' ],
+  [ 'Cable Fly', 'Cable Rear Delt Fly' ],
+  [ 'Cable Front Raise', 'Front Cable Raise' ],
+  [ 'Cable Lateral Raise', 'Cable Seated Lateral Raise' ],
+  [ 'Cable Upright Row', 'Upright Cable Row' ],
+  [ 'Calf Raise', 'Calf Raise On A Dumbbell' ],
+  [ 'Chin Up', 'Chin-Up' ],
+  [ 'Close Grip Lat Pulldown', 'Close-Grip Front Lat Pulldown' ],
+  [ 'Close-Grip Bench Press', 'Close-Grip Barbell Bench Press' ],
+  [ 'Concentration Curl', 'Concentration Curls' ],
+  [ 'Crunch', 'Crunches' ],
+  [ 'Decline Barbell Press', 'Decline Barbell Bench Press' ],
+  [ 'Decline Dumbbell Press', 'Decline Dumbbell Bench Press' ],
+  [ 'Donkey Calf Raise', 'Donkey Calf Raises' ],
+  [ 'Dumbbell Curl', 'Dumbbell Bicep Curl' ],
+  [ 'Dumbbell Front Raise', 'Front Dumbbell Raise' ],
+  [ 'Dumbbell Lateral Raise', 'Dumbbell Lying Rear Lateral Raise' ],
+  [ 'Dumbbell Pullover', 'Bent-Arm Dumbbell Pullover' ],
+  [ 'Dumbbell Upright Row', 'Standing Dumbbell Upright Row' ],
+  [ 'Dumbbell Wrist Curl', 'Seated Dumbbell Palms-Down Wrist Curl' ],
+  [ 'EZ Bar Curl', 'EZ-Bar Curl' ],
+  [ 'Front Squat', 'Front Squat (Clean Grip)' ],
+  [ 'Glute Bridge', 'Barbell Glute Bridge' ],
+  [ 'Hammer Curl', 'Hammer Curls' ],
+  [ 'Hip Thrust', 'Barbell Hip Thrust' ],
+  [ 'Hyperextension', 'Hyperextensions (Back Extensions)' ],
+  [
+    'Incline Barbell Press',
+    'Barbell Incline Bench Press - Medium Grip'
+  ]
+]
+after reseed 184

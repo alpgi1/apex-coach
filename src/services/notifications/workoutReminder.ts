@@ -1,79 +1,119 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import db from '../storage/database';
 
-const REMINDER_ID_KEY = 'workout-reminder';
-const LAST_OVERDUE_NOTIF_KEY = 'last-overdue-notif-date';
-const TWO_DAYS_MS = 2 * 24 * 60 * 60 * 1000;
-
-/**
- * Cancels any existing workout reminder and schedules a new one
- * for 48 hours from now. Call this every time a workout is completed.
- */
-export async function scheduleWorkoutReminder(): Promise<void> {
+const id = 'workout-reminder';
+export type Reminder = { days: number[]; hour: number; quietStart: number; quietEnd: number };
+export const weekdayOrder = [2, 3, 4, 5, 6, 7, 1];
+const isHour = (n: unknown): n is number => Number.isInteger(n) && Number(n) >= 0 && Number(n) < 24;
+export const isQuiet = ({ hour, quietStart, quietEnd }: Reminder) =>
+    quietStart > quietEnd ? hour >= quietStart || hour < quietEnd : hour >= quietStart && hour < quietEnd;
+export function reminderPlan(value: unknown): Reminder | null {
+    if (!value || typeof value !== 'object') return null;
+    const input = value as Partial<Reminder> & { day?: number };
+    const { hour, quietStart = 0, quietEnd = 0 } = input;
+    const days = input.days ?? [input.day];
+    if (
+        !Array.isArray(days) ||
+        !days.length ||
+        !days.every((d) => typeof d === 'number' && weekdayOrder.includes(d)) ||
+        !isHour(hour) ||
+        !isHour(quietStart) ||
+        !isHour(quietEnd)
+    )
+        return null;
+    const plan = { days: weekdayOrder.filter((d) => days.includes(d)), hour, quietStart, quietEnd };
+    return isQuiet(plan) ? null : plan;
+}
+export function readReminder(): Reminder | null {
+    const row = db.getFirstSync<{ value: string }>("SELECT value FROM app_meta WHERE key='reminder'");
+    if (!row) return null;
     try {
-        // Cancel previous reminder so we never double-up
-        await Notifications.cancelScheduledNotificationAsync(REMINDER_ID_KEY).catch(() => {});
-
-        await Notifications.scheduleNotificationAsync({
-            identifier: REMINDER_ID_KEY,
-            content: {
-                title: "Time to train! 💪",
-                body: "It's been 2 days since your last workout. Don't break the streak!",
-                sound: true,
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                seconds: TWO_DAYS_MS / 1000,
-            },
-        });
-    } catch (err) {
-        // Non-critical — never crash the app over a notification
-        console.warn('Failed to schedule workout reminder:', err);
+        return reminderPlan(JSON.parse(row.value));
+    } catch {
+        return null;
     }
 }
 
-/** Call on app startup to re-arm the reminder if none is pending. */
-export async function ensureWorkoutReminderArmed(lastWorkoutTime: string | null): Promise<void> {
-    if (!lastWorkoutTime) return;
-
-    const pending = await Notifications.getAllScheduledNotificationsAsync();
-    const alreadyScheduled = pending.some((n) => n.identifier === REMINDER_ID_KEY);
-    if (alreadyScheduled) return;
-
-    const elapsed = Date.now() - new Date(lastWorkoutTime).getTime();
-    if (elapsed >= TWO_DAYS_MS) {
-        // Already overdue — only fire once per calendar day to avoid spamming on every app open
-        const today = new Date().toISOString().slice(0, 10); // "YYYY-MM-DD"
-        const lastShown = await AsyncStorage.getItem(LAST_OVERDUE_NOTIF_KEY).catch(() => null);
-        if (lastShown === today) return;
-
-        await Notifications.scheduleNotificationAsync({
-            identifier: REMINDER_ID_KEY,
-            content: {
-                title: "Time to train! 💪",
-                body: "It's been 2 days since your last workout. Don't break the streak!",
-                sound: true,
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                seconds: 1,
-            },
-        }).catch(() => {});
-
-        await AsyncStorage.setItem(LAST_OVERDUE_NOTIF_KEY, today).catch(() => {});
-    } else {
-        const remaining = TWO_DAYS_MS - elapsed;
-        await Notifications.scheduleNotificationAsync({
-            identifier: REMINDER_ID_KEY,
-            content: {
-                title: "Time to train! 💪",
-                body: "It's been 2 days since your last workout. Don't break the streak!",
-                sound: true,
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-                seconds: Math.floor(remaining / 1000),
-            },
-        }).catch(() => {});
-    }
+// Serialize startup reconciliation and settings edits across account transitions.
+let queue = Promise.resolve();
+function serialized(task: () => Promise<void>) {
+    const operation = queue.then(task);
+    queue = operation.catch(() => {});
+    return operation;
 }
+async function clearSchedule() {
+    if (Platform.OS === 'web') return;
+    const result = await Promise.allSettled(
+        [id, ...weekdayOrder.map((d) => id + '-' + d)].map((key) =>
+            Notifications.cancelScheduledNotificationAsync(key),
+        ),
+    );
+    if (result.some((r) => r.status === 'rejected'))
+        throw Error('Eski bildirimler kaldırılamadı. Tekrar dene.');
+}
+export const cancelReminders = () => serialized(clearSchedule);
+function replace(value: Reminder | null, restore = false) {
+    const handle = db;
+    return serialized(async () => {
+        if (handle !== db) return;
+        if (Platform.OS === 'web') throw Error('Hatırlatıcılar mobil uygulamada kullanılabilir.');
+        const next = reminderPlan(value);
+        if (value && !next) throw Error('En az bir gün ve sessiz saatlerin dışında bir zaman seç.');
+        if (next) {
+            if (Platform.OS === 'android')
+                await Notifications.setNotificationChannelAsync('training', {
+                    name: 'Antrenman hatırlatıcıları',
+                    importance: Notifications.AndroidImportance.DEFAULT,
+                });
+            if (handle !== db) return;
+            let permission = await Notifications.getPermissionsAsync();
+            if (handle !== db) return;
+            if (
+                !restore &&
+                !permission.granted &&
+                permission.canAskAgain &&
+                permission.status === 'undetermined'
+            )
+                permission = await Notifications.requestPermissionsAsync();
+            if (handle !== db) return;
+            if (!permission.granted) {
+                if (restore) {
+                    await clearSchedule();
+                    if (handle === db) handle.runSync("DELETE FROM app_meta WHERE key='reminder'");
+                    return;
+                }
+                throw Error('Bildirim izni kapalı. Cihaz ayarlarından izin verebilirsin.');
+            }
+        }
+        await clearSchedule();
+        if (handle !== db) return;
+        handle.runSync("DELETE FROM app_meta WHERE key='reminder'");
+        if (!next) return;
+        try {
+            for (const day of next.days) {
+                await Notifications.scheduleNotificationAsync({
+                    identifier: id + '-' + day,
+                    content: { title: 'Apex Coach', body: 'Planına göz atmak ister misin?' },
+                    trigger: {
+                        type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+                        weekday: day,
+                        hour: next.hour,
+                        minute: 0,
+                        channelId: 'training',
+                    },
+                });
+                if (handle !== db) {
+                    await clearSchedule();
+                    return;
+                }
+            }
+            handle.runSync("INSERT OR REPLACE INTO app_meta VALUES ('reminder',?)", JSON.stringify(next));
+        } catch {
+            await clearSchedule();
+            throw Error('Bildirimler planlanamadı. Hatırlatıcı kapatıldı. Tekrar dene.');
+        }
+    });
+}
+export const restoreReminders = () => replace(readReminder(), true);
+export const setReminder = (value: Reminder | null) => replace(value);

@@ -1,0 +1,20 @@
+{
+  "status": "Proposed acceptance fixtures for v2. All records are synthetic. One completed working set per strength example.",
+  "cases": [
+    {"name":"Dambıl press · el başına", "input":{"kgPerHand":12,"reps":10}, "activeLoads":2, "expected":{"externalVolumeKg":240}, "explanation":"İki dambıl aynı anda hareket ediyor. Tekrar sayısı ikiye katlanmıyor."},
+    {"name":"Dambıl press · toplam", "input":{"kgTotal":24,"reps":10}, "activeLoads":1, "expected":{"externalVolumeKg":240}, "explanation":"İki dambılın toplamını girdin. İkinci bir çarpan uygulanmıyor."},
+    {"name":"Dambıl press · virgüllü giriş", "input":{"kgPerHand":"12,5","reps":10}, "activeLoads":2, "expected":{"externalVolumeKg":250}, "explanation":"Virgüllü ve noktalı ondalık girişler aynı sonucu vermeli."},
+    {"name":"Barbell Bench Press", "input":{"kgTotal":60,"reps":8}, "activeLoads":1, "expected":{"externalVolumeKg":480}, "explanation":"Girişe bar dahil. Plaka hesabı ikinci kez eklenmiyor."},
+    {"name":"Goblet Squat · tek dambıl", "input":{"kgSingle":12,"reps":10}, "activeLoads":1, "expected":{"externalVolumeKg":120}, "explanation":"İki el aynı dambılı tutuyor. Yük yalnız bir kere sayılıyor."},
+    {"name":"Tek kol row", "input":{"kgSingle":12,"left":8,"right":10}, "activeLoads":1, "expected":{"externalVolumeKg":216}, "explanation":"Her tekrarda yalnız bir dambıl var. Taraf sayıları eşit olmak zorunda değil."},
+    {"name":"Dönüşümlü curl", "input":{"kgPerHand":8,"totalReps":12}, "activeLoads":1, "expected":{"externalVolumeKg":96}, "explanation":"Her tek kol tekrarı bir kez sayılıyor. Toplam tekrar iki kolu da içeriyor."},
+    {"name":"Lunge · iki dambıl", "input":{"kgPerHand":10,"left":8,"right":8}, "activeLoads":2, "expected":{"externalVolumeKg":320}, "explanation":"Sağ ve sol adımlarda iki dambıl birlikte taşınıyor."},
+    {"name":"Barfiks · vücut ağırlığı", "input":{"reps":12}, "expected":{"reps":12,"externalVolumeKg":0}, "explanation":"Dış yük girmeden de set ve tekrarlar kaydedilir. Vücut ağırlığı otomatik eklenmez."},
+    {"name":"Ek yükle barfiks", "input":{"addedKg":5,"reps":6}, "activeLoads":1, "expected":{"externalVolumeKg":30}, "explanation":"Yalnızca ek yükün hacmi hesaplanır."},
+    {"name":"Destekli barfiks", "input":{"assistanceKg":20,"reps":8}, "expected":{"assistanceKg":20,"reps":8,"externalVolumeKg":null}, "explanation":"Destek yardımcı bir değerdir. Negatif hacme ya da ek yüke dönüşmez."},
+    {"name":"Plank", "input":{"seconds":45}, "expected":{"durationSec":45}, "explanation":"Rekor süredir. Tekrar veya kg gerekmez."},
+    {"name":"Yüklü taşıma", "input":{"kgPerHand":12,"metres":30}, "activeLoads":2, "expected":{"loadDistanceKgM":720}, "explanation":"Yük ve mesafe çarpımı ayrı bir ölçümdür. Kuvvet hacmine eklenmez."},
+    {"name":"Koşu · duraklamalı", "input":{"km":2,"grossMin":14,"pauseMin":2}, "expected":{"activeSeconds":720,"paceSecPerKm":360}, "explanation":"Önce duraklamayı çıkar, sonra aktif süreyi mesafeye böl."},
+    {"name":"Kardiyo · yalnız süre", "input":{"km":0,"grossMin":14,"pauseMin":2}, "expected":{"activeSeconds":720,"paceSecPerKm":null}, "explanation":"Mesafe yoksa süre saklanır. Tempo hesaplanmaz."}
+  ]
+}

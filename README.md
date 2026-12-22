@@ -1,6 +1,15 @@
 # Apex Coach
 
-![Status](https://img.shields.io/badge/status-TestFlight-brightgreen) ![Platform](https://img.shields.io/badge/platform-iOS-lightgrey) ![License](https://img.shields.io/badge/license-MIT-blue) ![Tests](https://img.shields.io/badge/tests-18%20passing-success)
+## Forma development branch
+
+The supported app targets are Android and iOS. Web is experimental and requires separate browser storage and bundling work. The responsive test harness uses mock services and SQLite in memory. Its results do not establish browser compatibility.
+
+This checkout includes the [implementation plan and verification log](docs/uygulama/README.md) for the [original audit](docs/audit/README.md). The TestFlight link below refers to the existing distribution. These changes have not been deployed.
+
+Use Node 24 and Python 3.10+ for local checks. Run `npm ci` and `npm run check`. Run `bash mvnw test` from `backend` with JDK 21 and a **disposable PostgreSQL 17 database**. The CI workflow shows the environment variables. Flyway will migrate the connected database through V20. Back up existing data and rehearse on a copy before a rollout. Upgrade the server before connecting a new client.
+
+
+![Status](https://img.shields.io/badge/status-TestFlight-brightgreen) ![Platform](https://img.shields.io/badge/platform-iOS-lightgrey) ![License](https://img.shields.io/badge/license-MIT-blue) ![Tests](https://img.shields.io/badge/tests-44%20passing-success)
 
 > An offline-first, RPE-driven training app with built-in AI coaching for serious weightlifters.
 
@@ -12,7 +21,7 @@
 
 ---
 
-## Screenshots
+## Screenshots from the previous release
 
 <table>
   <tr>
@@ -29,33 +38,16 @@
 
 ---
 
-## Motivation
+## Forma features
 
-Most fitness apps get progressive overload wrong. Fitbod recommends weights based on muscle recovery estimations with no user input. Strong is just a digital notebook. None of them answer the real question:
-
-**"Given how hard I worked last session, what should I lift today?"**
-
-Apex Coach is built around RPE (Rate of Perceived Exertion) — the only metric that captures both absolute load and relative fatigue. Every progression suggestion is derived from the user's own performance data, not generic algorithms. And when you want a second opinion, the built-in AI coach has full context of your training history.
-
----
-
-## Core Features
-
-| Feature | Description |
+| Feature | Behavior |
 |---|---|
-| **RPE Tracking** | Log RPE (1–10) per set with half-point precision via iOS-style drum roll picker |
-| **Progressive Overload Engine** | Analyzes last 3–6 sessions per lift. Suggests weight/reps based on RPE trend and target RIR |
-| **Workout Plans** | Create reusable session blueprints with target sets, rep ranges, RPE goals, and pre-fill weights per exercise |
-| **Featured Programs** | 4 built-in programs (PPL, Upper/Lower, Full Body, Beginner) ready to add in one tap |
-| **Personal Records** | Auto-tracked PRs: max weight, estimated 1RM (Epley formula), best set per exercise |
-| **Analyse Dashboard** | Body heat map (last 7 days, front + back) + tappable Volume Trend and Muscle Split detail screens |
-| **Training Reminder** | Local push notification fires 48 hours after last workout — re-arms automatically on each session completion |
-| **Apex AI Coach** | Gemini-powered AI with full access to your training history. Ask anything — overtraining, next session, weekly analysis |
-| **Cloud Sync** | Local-first architecture with automatic backend sync. Works offline, syncs when connected |
-| **Auth** | Supabase-powered authentication with session persistence across app restarts |
-| **Input Safety** | Realistic limits enforced at input time: max 500 kg weight, max 100 reps per set |
-
----
+| Workout logging | Manual set confirmation, draft recovery, unit-aware loads, assisted and bodyweight sets, time, carry distance, cardio and intervals |
+| Catalog | 190 offline guides and measurement profiles. User exercises are scoped to an account. Guide review by an exercise specialist remains open. |
+| Plans | Targets survive template changes. Locked movements can be retained in a one-time shorter plan. |
+| Progress | Compare matching sessions and stations. Open a record or suggestion to inspect its source set. |
+| Reminders | Select days and quiet hours. Scheduling depends on system permission. |
+| Account | Scoped SQLite, local cleanup and retryable remote deletion. Keep unknown legacy data isolated until ownership is proven. |
 
 ## Tech Stack
 
@@ -83,11 +75,11 @@ Apex Coach is built around RPE (Rate of Perceived Exertion) — the only metric 
 | Language | Java 21 |
 | Database | PostgreSQL 17 (Docker local / Supabase prod) |
 | ORM | Spring Data JPA + Hibernate 7 |
-| Migrations | Flyway (V1–V8) |
+| Migrations | Flyway (V1–V20) |
 | Auth | Supabase Auth (JWT) + Spring Security OAuth2 Resource Server |
 | AI | Gemini 2.5 Flash Lite (via REST — no SDK) |
 | Validation | Jakarta Bean Validation |
-| Testing | JUnit 5 + Mockito + Spring MockMvc (18 tests) |
+| Testing | JUnit 5 + Mockito + Spring MockMvc (44 tests) |
 | Deployment | Render (Docker) |
 | Uptime | UptimeRobot (5-min pings to keep free tier alive) |
 
@@ -114,34 +106,13 @@ Apex Coach is built around RPE (Rate of Perceived Exertion) — the only metric 
 └──────────────────────────┘         └──────────────────────────┘
 ```
 
-### Sync Strategy
+### Sync strategy
 
-Apex Coach uses a **local-first** architecture:
+A confirmed session and its pending write are stored in one SQLite transaction. The client reuses identifiers when a response is lost. Deletions are fetched before workout pages. Templates, custom exercises and daily measurements use server revisions. Conflicts are reviewed under Profile. Update the API first and prevent clients without version support from concurrently editing the same records during rollout.
 
-1. All UI screens read from **local SQLite** — zero network latency
-2. Writes go to **SQLite immediately**, then fire-and-forget to backend
-3. On login, backend data is **pulled and merged** into local SQLite (additive upsert)
-4. Works fully offline — backend sync fails silently without blocking UX
+### Coach data sharing
 
-```
-Write path:  UI → SQLite (immediate) → Backend API (async, non-blocking)
-Read path:   UI ← SQLite ← Backend (merged on login)
-```
-
-### AI Coach Architecture
-
-The AI has full context of the user's recent training before answering:
-
-```
-User message → AiController
-  → AiCoachService
-    → TrainingContextService (builds compact summary of last 14 days)
-    → GeminiRateLimiter (sliding window, 14 RPM)
-    → GeminiService (REST call to Gemini API)
-  ← AI response with tokensUsed
-```
-
-Chat history is persisted locally in SQLite (`chat_conversations` + `chat_messages`), never sent to the cloud.
+Local suggestions run on the device. Remote chat sends the current message to the API and its configured model provider. Prior conversation is optional and bounded to 12 messages, each up to 2,000 characters. Training is opt-in with a preview. If the preview changes, the server requests a new confirmation. The API keeps a replayable answer for about 24 hours per user and request ID. Review provider terms before enabling the service. Local chat and drafts are account-specific.
 
 ### Backend Package Structure
 
@@ -158,12 +129,12 @@ com.apexcoach.api
 src/test/
 ├── service/
 │   ├── WorkoutServiceTest       # Volume calc, RPE, ownership checks (7 tests)
-│   └── PersonalRecordServiceTest # Epley formula, best-set selection (4 tests)
+│   └── PersonalRecordServiceTest # Source records and estimates (6 tests)
 └── controller/
     └── WorkoutControllerTest    # MockMvc slice — CRUD + validation (6 tests)
 ```
 
-### API Endpoints
+### Selected API endpoints
 
 All endpoints (except exercises and health) are user-scoped via JWT.
 
@@ -172,7 +143,8 @@ GET    /api/v1/health                   Health check
 
 GET    /api/v1/exercises                List exercises (filterable: name, muscleGroup, equipment)
 GET    /api/v1/exercises/{id}           Exercise detail
-POST   /api/v1/exercises                Create custom exercise
+PUT    /api/v1/exercises/{id}           Create or update a personal exercise
+PUT    /api/v1/exercises/{id}/feedback  Report a catalog issue
 
 POST   /api/v1/workouts                 Save workout session (nested: session → logs → sets)
 GET    /api/v1/workouts                 History (paginated)
@@ -190,10 +162,11 @@ GET    /api/v1/records/{exerciseId}     Personal record for exercise (max weight
 POST   /api/v1/body-weight              Log body weight
 GET    /api/v1/body-weight              Body weight history
 
+GET    /api/v1/ai/preview               Inspect the training summary
 POST   /api/v1/ai/chat                  AI chat (message + conversation history)
 POST   /api/v1/ai/insights              AI training insights (day range)
 
-DELETE /api/v1/user/me                  Delete account (cascades all user data)
+DELETE /api/v1/user/me                  Request account deletion
 ```
 
 ---
@@ -238,7 +211,7 @@ apex-coach/
 │   ├── services/
 │   │   ├── storage/                  # SQLite CRUD: workoutStorage, exerciseStorage, templateStorage, chatStorage
 │   │   ├── analytics/                # computeAnalytics.ts — weekly volume, muscle split, body heatmap
-│   │   ├── notifications/            # workoutReminder.ts — 48h reminder scheduling
+│   │   ├── notifications/            # workoutReminder.ts — weekly reminders and quiet hours
 │   │   └── api/                      # client.ts (Bearer JWT), workoutApi, templateApi, exerciseApi, aiApi
 │   ├── store/                        # Zustand: workoutStore, userStore, authStore
 │   ├── types/                        # Strict interfaces: exercise.types, workout.types, chat.types
@@ -263,7 +236,7 @@ apex-coach/
         │   ├── application.yml       # Base config (Gemini model, rate limit)
         │   ├── application-dev.yml   # Local DB (Docker) — not committed
         │   ├── application-prod.yml  # Supabase prod (env vars)
-        │   └── db/migration/         # Flyway SQL migrations (V1–V8)
+        │   └── db/migration/         # Flyway SQL migrations (V1–V20)
         └── test/java/com/apexcoach/api/
             ├── service/              # WorkoutServiceTest, PersonalRecordServiceTest
             └── controller/           # WorkoutControllerTest (MockMvc)
@@ -275,12 +248,12 @@ apex-coach/
 
 ### Frontend
 
-**Prerequisites:** Node.js 18+, Expo Go app on your device or simulator.
+**Prerequisites:** Node.js 24, Expo Go app on your device or simulator.
 
 ```bash
 git clone https://github.com/alpgi1/apex-coach.git
 cd apex-coach
-npm install
+npm ci
 ```
 
 Create a `.env` file in the project root:
@@ -323,92 +296,6 @@ Set `GEMINI_API_KEY` in your environment or `application-dev.yml` to enable the 
 
 ---
 
-## Data Flow
+## Release review
 
-```
-User logs set → RPESelector (drum roll picker) → useWorkoutSession hook
-  → Zustand store update (immediate UI feedback)
-  → workoutStorage (SQLite INSERT — local persistence)
-  → workoutApi.postWorkout (fire-and-forget → Spring Boot API → PostgreSQL)
-  → scheduleWorkoutReminder() — (re)schedules 48h local notification
-
-On login → exerciseApi.syncExercises (ID reconciliation)
-        → workoutApi.fetchWorkouts → upsertWorkoutsFromBackend (SQLite merge)
-        → templateApi.fetchTemplates → upsertTemplatesFromBackend (SQLite merge)
-
-User sends AI message → coach.tsx
-  → saveChatMessage (SQLite — local persistence)
-  → aiApi.sendChatMessage (Spring Boot → TrainingContextService → Gemini REST)
-  → AI response saved to SQLite + rendered in chat
-```
-
----
-
-## Roadmap
-
-```
-Phase 1 — Frontend MVP
-  ✅ Type system and data contracts
-  ✅ SQLite schema and storage layer
-  ✅ Zustand state management
-  ✅ Dashboard screen with workout history + weekly calendar
-  ✅ Active workout screen with inline set editing
-  ✅ Session detail screen
-  ✅ Progressive overload algorithm (local, rule-based)
-  ✅ Exercise library (seeded from ExerciseDB, lazy-load instructions)
-  ✅ Profile screen (name, weight unit, target RIR, photo)
-  ✅ Onboarding screen (first launch)
-  ✅ Workout plan system (create, edit, delete, start from plan, pre-fill weights)
-  ✅ Featured programs (PPL, Upper/Lower, Full Body, Beginner)
-  ✅ Personal Records screen (Est. 1RM via Epley)
-  ✅ RPE drum roll picker (iOS-style scroll picker with snap)
-  ✅ Set auto-complete + swipe-to-delete
-  ✅ Finish workout confirmation modal (animated BlurView sheet)
-  ✅ Warmup sets — dedicated warm-up set type (excluded from volume)
-  ✅ Rest timer — floating countdown bar with animated progress + auto-start on set complete
-  ✅ Background rest timer notification — local notification fires when app is backgrounded
-  ✅ Training reminder — 48h push notification after last workout
-  ✅ Session notes — free-text note field per workout session
-  ✅ Haptic feedback — NotificationFeedback on set complete / workout finish
-  ✅ Collapsed / expanded exercise card view with auto-scroll
-  ✅ Input validation — max 500 kg weight, max 100 reps enforced at input
-  ✅ Analyse screen — body heat map (front + back, last 7 days)
-  ✅ Analyse — tappable Volume Trend card → full-screen detail with stats
-  ✅ Analyse — tappable Muscle Split card → full-screen radar + ranked breakdown
-  ✅ Analyse history pagination (Show More / Show Less)
-  ✅ UI polish — Outfit font, floating tab bar, card hierarchy, AnimatedBackground
-
-Phase 2 — Backend + Cloud Sync
-  ✅ Spring Boot 4.0.3 project scaffold
-  ✅ PostgreSQL schema (Flyway V1–V8 — 8 tables + seed data)
-  ✅ Docker Compose (PostgreSQL 17 + pgAdmin)
-  ✅ Security + CORS + global exception handling
-  ✅ JPA entities + repositories
-  ✅ Exercise, Workout, Template, Personal Record, Body Weight endpoints
-  ✅ DTO validation layer (Jakarta Bean Validation, ApiResponse<T>)
-  ✅ Supabase Auth JWT integration (login/signup screens)
-  ✅ Render deployment + UptimeRobot keep-alive
-  ✅ Exercise ID sync (local SQLite UUID ↔ backend UUID reconciliation)
-  ✅ Workout write sync (fire-and-forget POST after local save)
-  ✅ Workout read sync (backend → local SQLite merge on login)
-  ✅ Template CRUD sync with target weight per exercise
-  ✅ Auth gate (session-aware routing, no login flash on restart)
-  ✅ Account deletion (in-app button + backend cascade + Supabase auth removal)
-  ✅ JUnit test suite — 18 tests (service unit tests + MockMvc controller tests)
-
-Phase 3 — AI Coach
-  ✅ Gemini 2.5 Flash Lite integration (Spring Boot REST, no SDK)
-  ✅ Training context builder (last 14 days of workout data → compact LLM prompt)
-  ✅ In-memory rate limiter (sliding window, 14 RPM)
-  ✅ AI chat endpoint with conversation history support
-  ✅ AI insights endpoint (day-range analysis)
-  ✅ Center floating tab (gradient glow, spring animation, sparkles icon)
-  ✅ Chat UI — message bubbles, quick action chips, empty state
-  ✅ SQLite chat persistence (conversations + messages)
-  ✅ Keyboard-aware input (dynamic padding, tap-to-dismiss)
-  ✅ Dashboard "Ask AI" shortcut button
-```
-
----
-
-*Built for lifters who take their training seriously.*
+The current implementation status, mobile and server test results, migration precautions and remaining device checks are in the [Turkish verification report](docs/uygulama/README.md). The original product findings remain in the [audit](docs/audit/README.md). Screenshots from the new flows are in [the verification gallery](docs/uygulama/ekranlar).

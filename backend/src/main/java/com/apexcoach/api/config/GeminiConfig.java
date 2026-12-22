@@ -20,7 +20,10 @@ public class GeminiConfig {
 
     @Bean("geminiRestClient")
     public RestClient geminiRestClient() {
-        return RestClient.builder()
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(4000);
+        factory.setReadTimeout(20000);
+        return RestClient.builder().requestFactory(factory)
                 .baseUrl(baseUrl)
                 .defaultHeader("Content-Type", "application/json")
                 .build();

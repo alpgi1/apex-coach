@@ -17,5 +17,7 @@ public record LogBodyWeightRequest(
         @DecimalMax(value = "500.0", message = "Weight must be at most 500 kg")
         BigDecimal weightKg,
 
-        String notes
+        @jakarta.validation.constraints.Size(max=2000) String notes,
+        @jakarta.validation.constraints.Size(max=80) String zone,
+        Long baseRevision, java.util.UUID operationId
 ) {}

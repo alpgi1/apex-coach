@@ -1,3 +1,6 @@
+import { muscleName } from '../../src/constants/catalogText';
+import { useUserStore } from '../../src/store/userStore';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -6,38 +9,52 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import SpiderChart from '../../src/components/charts/SpiderChart';
 import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
-import { computeMuscleGroupSplit } from '../../src/services/analytics/computeAnalytics';
+import { muscleDistribution } from '../../src/services/analytics/computeAnalytics';
 import { getAllExercises } from '../../src/services/storage/exerciseStorage';
-import { getWorkoutHistory } from '../../src/services/storage/workoutStorage';
+import { getExerciseTotals } from '../../src/services/storage/workoutStorage';
 import { ExerciseMetadata } from '../../src/types/exercise.types';
-import { WorkoutSession } from '../../src/types/workout.types';
+import type { ExerciseTotals } from '../../src/services/analytics/computeAnalytics';
 import { formatVolume } from '../../src/utils/formatters';
 
 export default function MuscleSplitScreen() {
+    const unit = useUserStore((s) => s.weightUnit);
+    const [mode, setMode] = useState<'sets' | 'volume'>('sets');
+    const label = mode === 'sets' ? 'set' : unit === 'KG' ? 'kg' : 'lb';
     const router = useRouter();
-    const [history, setHistory] = useState<WorkoutSession[]>([]);
+    const [history, setHistory] = useState<ExerciseTotals[]>([]);
     const [exerciseMap, setExerciseMap] = useState<Map<string, ExerciseMetadata>>(new Map());
+    const [error, setError] = useState(false);
+    const [retry, setRetry] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
 
     useFocusEffect(
         useCallback(() => {
             let cancelled = false;
-            Promise.all([getWorkoutHistory(), getAllExercises()]).then(([sessions, exercises]) => {
-                if (!cancelled) {
-                    setHistory(sessions);
-                    setExerciseMap(new Map(exercises.map((e) => [e.id, e])));
-                    setIsLoading(false);
-                }
-            }).catch(() => {
-                if (!cancelled) setIsLoading(false);
-            });
-            return () => { cancelled = true; };
-        }, [])
+            setIsLoading(true);
+            setError(false);
+            Promise.all([getExerciseTotals(), getAllExercises()])
+                .then(([sessions, exercises]) => {
+                    if (!cancelled) {
+                        setHistory(sessions);
+                        setExerciseMap(new Map(exercises.map((e) => [e.id, e])));
+                        setIsLoading(false);
+                    }
+                })
+                .catch(() => {
+                    if (!cancelled) {
+                        setError(true);
+                        setIsLoading(false);
+                    }
+                });
+            return () => {
+                cancelled = true;
+            };
+        }, [retry]),
     );
 
-    const muscleGroupSplit = useMemo(
-        () => computeMuscleGroupSplit(history, exerciseMap),
-        [history, exerciseMap]
+    const { points: muscleGroupSplit, secondary } = useMemo(
+        () => muscleDistribution(history, exerciseMap, mode),
+        [history, exerciseMap, mode],
     );
 
     const ranked = useMemo(() => {
@@ -50,66 +67,127 @@ export default function MuscleSplitScreen() {
     const totalVolume = ranked.reduce((acc, g) => acc + g.value, 0);
 
     return (
-        <View style={{ flex: 1, backgroundColor: '#0A0A0A' }}>
+        <View style={{ flex: 1, backgroundColor: Colors.canvas }}>
             <AnimatedBackground />
             <SafeAreaView edges={['top']} style={{ flex: 1 }}>
                 <View className="flex-row items-center px-4 pt-3 pb-4">
                     <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Geri dön"
+                        hitSlop={6}
                         onPress={() => router.back()}
-                        className="w-10 h-10 items-center justify-center rounded-full bg-white/[0.08] active:opacity-70 mr-3"
+                        className="w-10 h-10 items-center justify-center rounded-full bg-surface active:opacity-70 mr-3"
                     >
-                        <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+                        <Ionicons name="chevron-back" size={20} color={Colors.ink} />
                     </Pressable>
-                    <Text className="text-white text-xl font-outfit-bold">Muscle Split</Text>
+                    <Text className="text-ink text-xl font-outfit-bold">Kas dağılımı</Text>
                 </View>
 
-                <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+                <ScrollView
+                    className="flex-1"
+                    contentContainerStyle={{ paddingBottom: 40 }}
+                    showsVerticalScrollIndicator={false}
+                >
                     <View className="px-4">
-                        <Text className="text-[#8E8E93] text-sm mb-4">
-                            Volume distribution across muscle groups (all time)
+                        <View className="flex-row gap-2 mb-3">
+                            {(['sets', 'volume'] as const).map((key) => (
+                                <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected: key === mode }}
+                                    className="flex-1 rounded-xl items-center justify-center p-3"
+                                    style={{
+                                        minHeight: 48,
+                                        backgroundColor: key === mode ? Colors.brand : Colors.surface,
+                                    }}
+                                    key={key}
+                                    onPress={() => setMode(key)}
+                                >
+                                    <Text style={{ color: key === mode ? Colors.canvas : Colors.ink }}>
+                                        {key === 'sets' ? 'Set sayısı' : 'Dış yük hacmi'}
+                                    </Text>
+                                </Pressable>
+                            ))}
+                        </View>
+                        <Text className="text-muted text-sm mb-4">
+                            Tüm geçmiş · Çalışma ve düşürme setleri. Her set yalnızca birincil kas grubuna
+                            yazılır.
                         </Text>
-                        {isLoading ? (
-                            <ActivityIndicator color="#FF6000" />
+                        {error ? (
+                            <Pressable
+                                accessibilityRole="button"
+                                className="p-4"
+                                onPress={() => setRetry((x) => x + 1)}
+                            >
+                                <Text className="text-brand">Veri okunamadı · Tekrar dene</Text>
+                            </Pressable>
+                        ) : isLoading ? (
+                            <ActivityIndicator color={Colors.brand} />
                         ) : (
                             <>
-                                <View className="rounded-2xl border border-white/10 bg-white/[0.07] p-4 items-center mb-4">
+                                <View className="rounded-2xl border border-line bg-surface p-4 items-center mb-4">
                                     <SpiderChart data={muscleGroupSplit} />
                                 </View>
 
                                 {/* Ranked breakdown */}
-                                <Text className="text-[#8E8E93] text-xs font-outfit-semibold uppercase tracking-wider mb-3 px-1">
-                                    Breakdown
+                                <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-3 px-1">
+                                    Birincil kas grupları
                                 </Text>
-                                <View className="rounded-2xl border border-white/10 bg-white/[0.04] overflow-hidden">
+                                <View className="rounded-2xl border border-line bg-surface overflow-hidden">
                                     {ranked.map((g, idx) => (
                                         <View
                                             key={g.group}
-                                            className={`px-4 py-3.5 ${idx < ranked.length - 1 ? 'border-b border-white/[0.06]' : ''}`}
+                                            className={`px-4 py-3.5 ${idx < ranked.length - 1 ? 'border-b border-line' : ''}`}
                                         >
                                             <View className="flex-row items-center justify-between mb-2">
                                                 <View className="flex-row items-center gap-2">
                                                     {idx === 0 && totalVolume > 0 && (
-                                                        <View className="bg-[#FF6000]/15 rounded-full px-2 py-0.5 mr-1">
-                                                            <Text className="text-[#FF6000] text-[10px] font-outfit-semibold">TOP</Text>
+                                                        <View className="bg-tint rounded-full px-2 py-0.5 mr-1">
+                                                            <Text className="text-brand text-[10px] font-outfit-semibold">
+                                                                En çok
+                                                            </Text>
                                                         </View>
                                                     )}
-                                                    <Text className="text-white font-outfit-semibold text-sm">{g.label}</Text>
+                                                    <Text className="text-ink font-outfit-semibold text-sm">
+                                                        {g.label}
+                                                    </Text>
                                                 </View>
                                                 <View className="flex-row items-center gap-2">
-                                                    <Text className="text-[#8E8E93] text-xs">{formatVolume(g.value)} kg</Text>
-                                                    <Text className="text-[#FF6000] text-xs font-outfit-semibold w-9 text-right">{g.pct}%</Text>
+                                                    <Text className="text-muted text-xs">
+                                                        {formatVolume(
+                                                            mode === 'sets' || unit === 'KG'
+                                                                ? g.value
+                                                                : g.value / 0.45359237,
+                                                        )}{' '}
+                                                        {label}
+                                                    </Text>
+                                                    <Text className="text-brand text-xs font-outfit-semibold w-9 text-right">
+                                                        {g.pct}%
+                                                    </Text>
                                                 </View>
                                             </View>
                                             {/* Progress bar */}
-                                            <View className="h-1.5 rounded-full bg-white/[0.08]">
+                                            <View className="h-1.5 rounded-full bg-surface">
                                                 <View
-                                                    style={{ width: `${g.pct}%`, backgroundColor: idx === 0 ? '#FF6000' : '#FF6000' + (idx === 1 ? 'CC' : idx === 2 ? '99' : '55') }}
+                                                    style={{
+                                                        width: `${g.pct}%`,
+                                                        backgroundColor:
+                                                            idx === 0
+                                                                ? Colors.brand
+                                                                : Colors.brand +
+                                                                  (idx === 1 ? 'CC' : idx === 2 ? '99' : '55'),
+                                                    }}
                                                     className="h-1.5 rounded-full"
                                                 />
                                             </View>
                                         </View>
                                     ))}
                                 </View>
+                                <Text className="text-ink font-outfit-semibold mt-4 mb-2">İkincil kaslar</Text>
+                                <Text className="text-muted text-sm">
+                                    {secondary.length
+                                        ? secondary.map(muscleName).join(' · ')
+                                        : 'Bu seçim için ek kas bilgisi yok.'}
+                                </Text>
                             </>
                         )}
                     </View>

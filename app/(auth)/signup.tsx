@@ -1,3 +1,4 @@
+import { Colors } from '../../src/constants/theme';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -24,27 +25,31 @@ export default function SignupScreen() {
 
     const handleSignup = async () => {
         if (!email.trim() || !password) {
-            Alert.alert('Error', 'Email and password are required.');
+            Alert.alert('Kontrol et', 'E-posta ve parola gerekli.');
             return;
         }
         if (password !== passwordConfirm) {
-            Alert.alert('Error', 'Passwords do not match.');
+            Alert.alert('Kontrol et', 'Parolalar eşleşmiyor.');
             return;
         }
         if (password.length < 6) {
-            Alert.alert('Error', 'Password must be at least 6 characters.');
+            Alert.alert('Kontrol et', 'Parola en az 6 karakter olmalı.');
             return;
         }
         try {
-            await signUp(email.trim(), password);
-        } catch (e: any) {
-            Alert.alert('Sign up failed', e.message ?? 'An error occurred.');
+            if (!(await signUp(email.trim(), password)))
+                Alert.alert(
+                    'E-postanı kontrol et',
+                    'Doğrulama bağlantısını açtıktan sonra giriş yapabilirsin.',
+                );
+        } catch {
+            Alert.alert('Hesap oluşturulamadı', 'E-postanı, parolanı ve bağlantını kontrol et.');
         }
     };
 
     return (
         <View style={styles.root}>
-            <AnimatedBackground intensity={50} />
+            <AnimatedBackground />
             <SafeAreaView style={{ flex: 1 }}>
                 <KeyboardAvoidingView
                     style={{ flex: 1 }}
@@ -58,41 +63,41 @@ export default function SignupScreen() {
                         {/* Header */}
                         <View style={styles.header}>
                             <Text style={styles.logo}>APEX</Text>
-                            <Text style={styles.tagline}>Create your account</Text>
+                            <Text style={styles.tagline}>Antrenmanlarını takip et</Text>
                         </View>
 
                         {/* Card */}
                         <View style={styles.card}>
-                            <Text style={styles.cardTitle}>Sign Up</Text>
+                            <Text style={styles.cardTitle}>Kayıt ol</Text>
 
-                            <Text style={styles.label}>Email</Text>
+                            <Text style={styles.label}>E-posta</Text>
                             <TextInput
                                 value={email}
                                 onChangeText={setEmail}
                                 placeholder="you@example.com"
-                                placeholderTextColor="rgba(255,255,255,0.25)"
+                                placeholderTextColor={Colors.muted}
                                 keyboardType="email-address"
                                 autoCapitalize="none"
                                 autoCorrect={false}
                                 style={styles.input}
                             />
 
-                            <Text style={styles.label}>Password</Text>
+                            <Text style={styles.label}>Parola</Text>
                             <TextInput
                                 value={password}
                                 onChangeText={setPassword}
                                 placeholder="••••••••"
-                                placeholderTextColor="rgba(255,255,255,0.25)"
+                                placeholderTextColor={Colors.muted}
                                 secureTextEntry
                                 style={styles.input}
                             />
 
-                            <Text style={styles.label}>Confirm Password</Text>
+                            <Text style={styles.label}>Parolayı doğrula</Text>
                             <TextInput
                                 value={passwordConfirm}
                                 onChangeText={setPasswordConfirm}
                                 placeholder="••••••••"
-                                placeholderTextColor="rgba(255,255,255,0.25)"
+                                placeholderTextColor={Colors.muted}
                                 secureTextEntry
                                 style={[styles.input, { marginBottom: 28 }]}
                             />
@@ -104,15 +109,15 @@ export default function SignupScreen() {
                                 style={[styles.button, isLoading && styles.buttonDisabled]}
                             >
                                 <Text style={styles.buttonText}>
-                                    {isLoading ? 'Creating account...' : 'Create Account'}
+                                    {isLoading ? 'Hesap oluşturuluyor…' : 'Hesap oluştur'}
                                 </Text>
                             </TouchableOpacity>
 
                             <View style={styles.footer}>
-                                <Text style={styles.footerText}>Already have an account? </Text>
+                                <Text style={styles.footerText}>Hesabın var mı? </Text>
                                 <Link href={'/(auth)/login' as any} asChild>
                                     <Pressable>
-                                        <Text style={styles.footerLink}>Sign in</Text>
+                                        <Text style={styles.footerLink}>Giriş yap</Text>
                                     </Pressable>
                                 </Link>
                             </View>
@@ -127,7 +132,7 @@ export default function SignupScreen() {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
     },
     scroll: {
         flexGrow: 1,
@@ -142,19 +147,19 @@ const styles = StyleSheet.create({
     logo: {
         fontFamily: 'Outfit_700Bold',
         fontSize: 48,
-        color: '#FF6000',
+        color: Colors.brand,
         letterSpacing: 4,
     },
     tagline: {
         fontFamily: 'Outfit_400Regular',
         fontSize: 14,
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         marginTop: 6,
     },
     card: {
-        backgroundColor: 'rgba(255,255,255,0.07)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: Colors.line,
         borderRadius: 20,
         paddingHorizontal: 20,
         paddingVertical: 28,
@@ -162,38 +167,38 @@ const styles = StyleSheet.create({
     cardTitle: {
         fontFamily: 'Outfit_600SemiBold',
         fontSize: 20,
-        color: 'white',
+        color: Colors.ink,
         marginBottom: 24,
     },
     label: {
         fontFamily: 'Outfit_500Medium',
         fontSize: 13,
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
         marginBottom: 8,
         textTransform: 'uppercase',
         letterSpacing: 0.8,
     },
     input: {
-        backgroundColor: 'rgba(255,255,255,0.06)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.12)',
+        borderColor: Colors.line,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 14,
-        color: 'white',
+        color: Colors.ink,
         fontFamily: 'Outfit_400Regular',
         fontSize: 15,
         marginBottom: 20,
     },
     button: {
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
         borderRadius: 14,
         paddingVertical: 18,
         alignItems: 'center',
         marginBottom: 20,
     },
     buttonDisabled: {
-        backgroundColor: '#CC4D00',
+        backgroundColor: '#7D8AE4',
     },
     buttonText: {
         fontFamily: 'Outfit_700Bold',
@@ -207,12 +212,12 @@ const styles = StyleSheet.create({
     },
     footerText: {
         fontFamily: 'Outfit_400Regular',
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 14,
     },
     footerLink: {
         fontFamily: 'Outfit_600SemiBold',
-        color: '#FF6000',
+        color: Colors.brand,
         fontSize: 14,
     },
 });

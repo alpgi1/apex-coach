@@ -1,10 +1,18 @@
+import { Colors } from '../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useRouter } from 'expo-router';
-import * as SecureStore from 'expo-secure-store';
-import { useCallback, useState } from 'react';
+import { useAuthStore } from '../src/store/authStore';
+import {
+    saveDeviceKey,
+    readDeviceKey,
+    removeDeviceKey,
+    reconcileDeviceKeys,
+} from '../src/services/storage/deviceVault';
+import { useCallback, useState, useRef, useEffect } from 'react';
 import {
     ActivityIndicator,
+    AppState,
     Alert,
     Modal,
     Pressable,
@@ -17,17 +25,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import AnimatedBackground from '../src/components/layout/AnimatedBackground';
-import {
-    ApiKeyResponse,
-    generateApiKey,
-    listApiKeys,
-    revokeApiKey,
-} from '../src/services/api/apiKeyApi';
-
-const secureKey = (id: string) => `apex_api_key_${id}`;
+import { ApiKeyResponse, generateApiKey, listApiKeys, revokeApiKey } from '../src/services/api/apiKeyApi';
 
 export default function ConnectedAppsScreen() {
     const router = useRouter();
+    const account = useAuthStore((s) => s.session?.user.id);
+    const focused = useRef(false);
+    const saving = useRef(false);
+    const revision = useRef(0);
+    const current = () => !!account && account === useAuthStore.getState().session?.user.id;
+    const [failed, setFailed] = useState(false);
     const [keys, setKeys] = useState<ApiKeyResponse[]>([]);
     const [loading, setLoading] = useState(true);
 
@@ -41,17 +48,48 @@ export default function ConnectedAppsScreen() {
 
     useFocusEffect(
         useCallback(() => {
-            loadKeys();
-        }, [])
+            focused.current = true;
+            void loadKeys();
+            return () => {
+                focused.current = false;
+                revision.current++;
+                setRevealedKey(null);
+            };
+        }, [account]),
     );
 
+    useEffect(() => {
+        const listener = AppState.addEventListener('change', (state) => {
+            if (state !== 'active') {
+                setRevealedKey(null);
+                revision.current++;
+            }
+        });
+        return () => listener.remove();
+    }, []);
+
     const loadKeys = async () => {
+        if (!current() || !account) return;
+        const turn = ++revision.current;
         try {
             setLoading(true);
             const res = await listApiKeys();
-            setKeys(res.data ?? []);
+            if (!current() || turn !== revision.current) return;
+            const all = res.data;
+            setKeys(all.filter((k) => k.isActive));
+            setFailed(false);
+            await reconcileDeviceKeys(account, all).catch(() => {
+                if (current())
+                    Alert.alert(
+                        'Cihazdaki anahtarlar doğrulanamadı',
+                        'Eski kopyaları temizlemek için listeyi tekrar aç.',
+                    );
+            });
         } catch {
-            setKeys([]);
+            if (current() && turn === revision.current) {
+                setKeys([]);
+                setFailed(true);
+            }
         } finally {
             setLoading(false);
         }
@@ -59,7 +97,8 @@ export default function ConnectedAppsScreen() {
 
     const handleGenerate = async () => {
         const name = keyName.trim();
-        if (!name) return;
+        if (!name || !current() || !account || saving.current) return;
+        saving.current = true;
 
         setGenerating(true);
         try {
@@ -67,70 +106,111 @@ export default function ConnectedAppsScreen() {
             const { id, key } = res.data;
 
             // Store plaintext key securely on device so user can view it again
-            await SecureStore.setItemAsync(secureKey(id), key);
+            try {
+                await saveDeviceKey(account, id, key);
+            } catch {
+                try {
+                    if (!current()) return;
+                    await revokeApiKey(id);
+                    Alert.alert('Anahtar saklanamadı', 'Oluşturulan anahtar iptal edildi.');
+                } catch {
+                    Alert.alert('Anahtar etkin olabilir', 'Bağlı uygulamalardan bu anahtarı iptal et.');
+                }
+                await loadKeys();
+                return;
+            }
 
+            if (!current() || !focused.current || AppState.currentState === 'background') return;
             setShowGenerateModal(false);
             setKeyName('');
             setRevealedKeyName(name);
             setRevealedKey(key);
             setCopied(false);
             await loadKeys();
-        } catch (e: unknown) {
-            const msg = e instanceof Error ? e.message : String(e);
-            Alert.alert('Error', `Failed to generate API key.\n\n${msg}`);
+        } catch {
+            if (current())
+                Alert.alert(
+                    'Anahtar doğrulanamadı',
+                    'Listede yeni bir anahtar varsa kullanmadan önce kontrol et.',
+                );
+            await loadKeys();
         } finally {
+            saving.current = false;
             setGenerating(false);
         }
     };
 
     const handleViewKey = async (key: ApiKeyResponse) => {
-        const stored = await SecureStore.getItemAsync(secureKey(key.id));
+        if (!account || !current() || !key.isActive) return;
+        const turn = revision.current;
+        let stored: string | null;
+        try {
+            const owned = (await listApiKeys()).data;
+            if (!current() || turn !== revision.current) return;
+            if (!owned.some((k) => k.id === key.id && k.isActive)) {
+                await loadKeys();
+                return Alert.alert('Bu anahtar artık etkin değil.');
+            }
+            stored = await readDeviceKey(account, key.id);
+        } catch {
+            return Alert.alert('Anahtar doğrulanamadı', 'Bağlantını ve cihaz kilidini kontrol et.');
+        }
+        if (!current() || !focused.current || turn !== revision.current) return;
         if (stored) {
             setRevealedKeyName(key.name);
             setRevealedKey(stored);
             setCopied(false);
         } else {
             Alert.alert(
-                'Key Not Available',
-                'This key was generated on another device or before secure storage was enabled. Revoke it and generate a new one.',
-                [{ text: 'OK' }]
+                'Anahtar bulunamadı',
+                'Bu cihazda kopyası yok. Anahtarı iptal edip yenisini oluşturabilirsin.',
+                [{ text: 'Tamam' }],
             );
         }
     };
 
     const handleCopy = async () => {
         if (!revealedKey) return;
-        await Clipboard.setStringAsync(revealedKey);
-        setCopied(true);
+        try {
+            await Clipboard.setStringAsync(revealedKey);
+            setCopied(true);
+        } catch {
+            Alert.alert('Anahtar kopyalanamadı.');
+        }
     };
 
     const handleRevoke = (key: ApiKeyResponse) => {
         Alert.alert(
-            'Revoke API Key',
-            `Remove "${key.name}"? Any app using this key will lose access immediately.`,
+            'Anahtarı iptal et',
+            `“${key.name}” anahtarını kullanan uygulamalar erişimi hemen kaybedecek.`,
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: 'Vazgeç', style: 'cancel' },
                 {
-                    text: 'Revoke',
+                    text: 'İptal et',
                     style: 'destructive',
                     onPress: async () => {
                         try {
+                            if (!account || !current()) return;
                             await revokeApiKey(key.id);
-                            await SecureStore.deleteItemAsync(secureKey(key.id));
+                            revision.current++;
+                            setRevealedKey(null);
+                            await removeDeviceKey(account, key.id).catch(() =>
+                                Alert.alert('Anahtar iptal edildi', 'Cihazdaki kopya temizlenemedi.'),
+                            );
                             setKeys((prev) => prev.filter((k) => k.id !== key.id));
                         } catch {
-                            Alert.alert('Error', 'Failed to revoke key. Please try again.');
+                            Alert.alert('Anahtar iptal edilemedi. Tekrar dene.');
                         }
                     },
                 },
-            ]
+            ],
         );
     };
 
     const formatLastUsed = (lastUsedAt: string | null): string => {
-        if (!lastUsedAt) return 'Never used';
+        if (!lastUsedAt) return 'Henüz kullanılmadı';
         const date = new Date(lastUsedAt);
-        return `Last used ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        return `Son kullanım ${date.toLocaleDateString('tr-TR', { month: 'short', day: 'numeric', year: 'numeric' })}`;
     };
 
     return (
@@ -140,23 +220,30 @@ export default function ConnectedAppsScreen() {
             <SafeAreaView edges={['top']} style={{ flex: 1 }}>
                 {/* ── HEADER ────────────────────────────────── */}
                 <View style={styles.header}>
-                    <Pressable onPress={() => router.back()} style={styles.backBtn} className="active:opacity-70">
-                        <Ionicons name="chevron-back" size={24} color="white" />
+                    <Pressable
+                        onPress={() => router.back()}
+                        style={styles.backBtn}
+                        className="active:opacity-70"
+                    >
+                        <Ionicons name="chevron-back" size={24} color={Colors.ink} />
                     </Pressable>
-                    <Text style={styles.headerTitle}>Connected Apps</Text>
+                    <Text style={styles.headerTitle}>Bağlı uygulamalar</Text>
                     <View style={{ width: 40 }} />
                 </View>
 
-                <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={styles.scrollContent}
-                >
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                     {/* ── DESCRIPTION ───────────────────────── */}
                     <View style={styles.descCard} className="mb-4">
                         <View className="flex-row items-start gap-3">
-                            <Ionicons name="key-outline" size={20} color="#FF6000" style={{ marginTop: 2 }} />
+                            <Ionicons
+                                name="key-outline"
+                                size={20}
+                                color={Colors.brand}
+                                style={{ marginTop: 2 }}
+                            />
                             <Text style={styles.descText}>
-                                Generate an API key to let other apps (like productivity trackers) read your workout data — duration and volume. Each key gives read-only access to your workouts.
+                                Bağladığın uygulamalar antrenman tarihini, süresini ve hacmini okuyabilir.
+                                Yalnızca güvendiğin uygulamalara anahtar ver.
                             </Text>
                         </View>
                     </View>
@@ -164,21 +251,25 @@ export default function ConnectedAppsScreen() {
                     {/* ── API KEYS LIST ─────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <View className="flex-row items-center justify-between mb-3">
-                            <Text style={styles.sectionLabel}>API Keys</Text>
+                            <Text style={styles.sectionLabel}>API anahtarları</Text>
                             <Pressable
                                 onPress={() => setShowGenerateModal(true)}
                                 className="flex-row items-center gap-1 active:opacity-70"
                             >
-                                <Ionicons name="add" size={16} color="#FF6000" />
-                                <Text style={styles.addText}>Generate</Text>
+                                <Ionicons name="add" size={16} color={Colors.brand} />
+                                <Text style={styles.addText}>Oluştur</Text>
                             </Pressable>
                         </View>
 
                         {loading ? (
-                            <ActivityIndicator color="#FF6000" style={{ paddingVertical: 16 }} />
+                            <ActivityIndicator color={Colors.brand} style={{ paddingVertical: 16 }} />
+                        ) : failed ? (
+                            <Pressable onPress={loadKeys} className="p-4">
+                                <Text className="text-brand">Liste yüklenemedi. Tekrar dene</Text>
+                            </Pressable>
                         ) : keys.length === 0 ? (
                             <Text style={styles.emptyText} className="py-4 text-center">
-                                No API keys yet.{'\n'}Generate one to connect an external app.
+                                Henüz anahtar yok.{'\n'}Uygulama bağlamak için bir anahtar oluştur.
                             </Text>
                         ) : (
                             keys.map((key, index) => (
@@ -196,12 +287,15 @@ export default function ConnectedAppsScreen() {
                                         <Text style={styles.keyMeta}>{formatLastUsed(key.lastUsedAt)}</Text>
                                     </View>
                                     <View className="flex-row items-center gap-3">
-                                        <Ionicons name="eye-outline" size={18} color="rgba(255,255,255,0.3)" />
+                                        <Ionicons name="eye-outline" size={18} color={Colors.muted} />
                                         <Pressable
-                                            onPress={(e) => { e.stopPropagation(); handleRevoke(key); }}
+                                            onPress={(e) => {
+                                                e.stopPropagation();
+                                                handleRevoke(key);
+                                            }}
                                             className="w-8 h-8 items-center justify-center active:opacity-70"
                                         >
-                                            <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+                                            <Ionicons name="trash-outline" size={18} color={Colors.negative} />
                                         </Pressable>
                                     </View>
                                 </Pressable>
@@ -211,17 +305,19 @@ export default function ConnectedAppsScreen() {
 
                     {/* ── HOW TO USE ────────────────────────── */}
                     <View style={styles.card}>
-                        <Text style={styles.sectionLabel} className="mb-3">How to use</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            Nasıl kullanılır?
+                        </Text>
                         <Text style={styles.howToText}>
-                            1. Generate an API key above{'\n'}
-                            2. Copy it and paste it into the external app's settings{'\n'}
-                            3. The app can then call:{'\n\n'}
+                            1. Yeni bir anahtar oluştur.{'\n'}
+                            2. Anahtarı kopyala ve uygulamanın ayarlarına yapıştır.{'\n'}
+                            3. Uygulama şu isteği kullanabilir.{'\n\n'}
                             <Text style={styles.codeText}>
                                 GET /api/public/v1/workouts{'\n'}
-                                X-API-Key: {'<your key>'}
+                                X-API-Key: {'<anahtarın>'}
                             </Text>
                             {'\n\n'}
-                            Returns workout date, duration, and volume.
+                            Antrenman tarihi, süresi ve hacmi döner.
                         </Text>
                     </View>
                 </ScrollView>
@@ -234,19 +330,16 @@ export default function ConnectedAppsScreen() {
                 animationType="fade"
                 onRequestClose={() => setShowGenerateModal(false)}
             >
-                <Pressable
-                    style={styles.modalOverlay}
-                    onPress={() => setShowGenerateModal(false)}
-                >
+                <Pressable style={styles.modalOverlay} onPress={() => setShowGenerateModal(false)}>
                     <Pressable style={styles.modalCard} onPress={() => {}}>
-                        <Text style={styles.modalTitle}>New API Key</Text>
-                        <Text style={styles.modalSubtitle}>Give it a name so you remember which app it's for.</Text>
+                        <Text style={styles.modalTitle}>Yeni anahtar</Text>
+                        <Text style={styles.modalSubtitle}>Bağlayacağın uygulamanın adını yaz.</Text>
 
                         <TextInput
                             value={keyName}
                             onChangeText={setKeyName}
-                            placeholder="e.g. Productivity Tracker"
-                            placeholderTextColor="rgba(255,255,255,0.3)"
+                            placeholder="Örn. Takvim"
+                            placeholderTextColor={Colors.muted}
                             style={styles.modalInput}
                             autoFocus
                             maxLength={100}
@@ -256,22 +349,30 @@ export default function ConnectedAppsScreen() {
 
                         <View className="flex-row gap-3 mt-4">
                             <Pressable
-                                onPress={() => { setShowGenerateModal(false); setKeyName(''); }}
+                                onPress={() => {
+                                    setShowGenerateModal(false);
+                                    setKeyName('');
+                                }}
                                 style={[styles.modalBtn, styles.modalBtnCancel]}
                                 className="active:opacity-70"
                             >
-                                <Text style={styles.modalBtnCancelText}>Cancel</Text>
+                                <Text style={styles.modalBtnCancelText}>Vazgeç</Text>
                             </Pressable>
                             <Pressable
                                 onPress={handleGenerate}
-                                style={[styles.modalBtn, styles.modalBtnGenerate, { opacity: keyName.trim() ? 1 : 0.5 }]}
+                                style={[
+                                    styles.modalBtn,
+                                    styles.modalBtnGenerate,
+                                    { opacity: keyName.trim() ? 1 : 0.5 },
+                                ]}
                                 disabled={!keyName.trim() || generating}
                                 className="active:opacity-70"
                             >
-                                {generating
-                                    ? <ActivityIndicator size="small" color="white" />
-                                    : <Text style={styles.modalBtnGenerateText}>Generate</Text>
-                                }
+                                {generating ? (
+                                    <ActivityIndicator size="small" color="white" />
+                                ) : (
+                                    <Text style={styles.modalBtnGenerateText}>Oluştur</Text>
+                                )}
                             </Pressable>
                         </View>
                     </Pressable>
@@ -289,13 +390,13 @@ export default function ConnectedAppsScreen() {
                     <View style={styles.modalCard}>
                         <View className="items-center mb-4">
                             <View style={styles.keyIcon}>
-                                <Ionicons name="key" size={28} color="#FF6000" />
+                                <Ionicons name="key" size={28} color={Colors.brand} />
                             </View>
                         </View>
 
                         <Text style={styles.modalTitle}>{revealedKeyName}</Text>
                         <Text style={[styles.modalSubtitle, { marginBottom: 16 }]}>
-                            Tap the key to copy it to clipboard.
+                            Kopyalamak için anahtara dokun. Panona erişen uygulamalar bu anahtarı görebilir.
                         </Text>
 
                         <Pressable onPress={handleCopy} style={styles.keyBox} className="active:opacity-80">
@@ -305,20 +406,18 @@ export default function ConnectedAppsScreen() {
                             <Ionicons
                                 name={copied ? 'checkmark-circle' : 'copy-outline'}
                                 size={20}
-                                color={copied ? '#34C759' : 'rgba(255,255,255,0.5)'}
+                                color={copied ? Colors.positive : Colors.muted}
                             />
                         </Pressable>
 
-                        {copied && (
-                            <Text style={styles.copiedText}>Copied to clipboard</Text>
-                        )}
+                        {copied && <Text style={styles.copiedText}>Panoya kopyalandı</Text>}
 
                         <Pressable
                             onPress={() => setRevealedKey(null)}
                             style={styles.doneBtn}
                             className="active:opacity-70"
                         >
-                            <Text style={styles.modalBtnGenerateText}>Done</Text>
+                            <Text style={styles.modalBtnGenerateText}>Tamam</Text>
                         </Pressable>
                     </View>
                 </Pressable>
@@ -330,7 +429,7 @@ export default function ConnectedAppsScreen() {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
     },
     header: {
         flexDirection: 'row',
@@ -346,7 +445,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     headerTitle: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 18,
         fontWeight: '700',
     },
@@ -356,72 +455,72 @@ const styles = StyleSheet.create({
         paddingTop: 8,
     },
     descCard: {
-        backgroundColor: 'rgba(255,96,0,0.08)',
+        backgroundColor: 'rgba(64,83,223,0.08)',
         borderWidth: 1,
-        borderColor: 'rgba(255,96,0,0.2)',
+        borderColor: 'rgba(64,83,223,0.2)',
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 14,
     },
     descText: {
-        color: 'rgba(255,255,255,0.7)',
+        color: Colors.muted,
         fontSize: 14,
         lineHeight: 20,
         flex: 1,
     },
     card: {
-        backgroundColor: 'rgba(255,255,255,0.07)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: Colors.line,
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 12,
     },
     sectionLabel: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 11,
         fontWeight: '600',
         textTransform: 'uppercase',
         letterSpacing: 1,
     },
     addText: {
-        color: '#FF6000',
+        color: Colors.brand,
         fontSize: 14,
         fontWeight: '600',
     },
     divider: {
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(255,255,255,0.1)',
+        borderBottomColor: Colors.line,
     },
     emptyText: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 14,
         lineHeight: 20,
         textAlign: 'center',
     },
     keyName: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 15,
         fontWeight: '600',
         marginBottom: 2,
     },
     keyPrefix: {
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
         fontSize: 13,
         fontFamily: 'monospace',
         marginBottom: 2,
     },
     keyMeta: {
-        color: 'rgba(255,255,255,0.3)',
+        color: Colors.muted,
         fontSize: 12,
     },
     howToText: {
-        color: 'rgba(255,255,255,0.6)',
+        color: Colors.muted,
         fontSize: 14,
         lineHeight: 22,
     },
     codeText: {
-        color: '#FF6000',
+        color: Colors.brand,
         fontFamily: 'monospace',
         fontSize: 12,
     },
@@ -433,35 +532,35 @@ const styles = StyleSheet.create({
         paddingHorizontal: 24,
     },
     modalCard: {
-        backgroundColor: '#1A1A1A',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.12)',
+        borderColor: Colors.line,
         borderRadius: 20,
         padding: 24,
         width: '100%',
     },
     modalTitle: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 18,
         fontWeight: '700',
         marginBottom: 6,
         textAlign: 'center',
     },
     modalSubtitle: {
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
         fontSize: 14,
         textAlign: 'center',
         marginBottom: 20,
         lineHeight: 20,
     },
     modalInput: {
-        backgroundColor: 'rgba(255,255,255,0.07)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.15)',
+        borderColor: Colors.line,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 12,
-        color: 'white',
+        color: Colors.ink,
         fontSize: 16,
     },
     modalBtn: {
@@ -472,18 +571,18 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     modalBtnCancel: {
-        backgroundColor: 'rgba(255,255,255,0.08)',
+        backgroundColor: Colors.surface,
     },
     modalBtnCancelText: {
-        color: 'rgba(255,255,255,0.7)',
+        color: Colors.muted,
         fontSize: 15,
         fontWeight: '600',
     },
     modalBtnGenerate: {
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
     },
     modalBtnGenerateText: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 15,
         fontWeight: '700',
     },
@@ -493,13 +592,13 @@ const styles = StyleSheet.create({
         borderRadius: 12,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
     },
     keyIcon: {
         width: 60,
         height: 60,
         borderRadius: 30,
-        backgroundColor: 'rgba(255,96,0,0.15)',
+        backgroundColor: 'rgba(64,83,223,0.15)',
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -507,22 +606,22 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: 'rgba(255,255,255,0.07)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.12)',
+        borderColor: Colors.line,
         borderRadius: 12,
         paddingHorizontal: 14,
         paddingVertical: 12,
         gap: 10,
     },
     keyBoxText: {
-        color: '#FF6000',
+        color: Colors.brand,
         fontFamily: 'monospace',
         fontSize: 13,
         flex: 1,
     },
     copiedText: {
-        color: '#34C759',
+        color: Colors.positive,
         fontSize: 13,
         textAlign: 'center',
         marginTop: 8,

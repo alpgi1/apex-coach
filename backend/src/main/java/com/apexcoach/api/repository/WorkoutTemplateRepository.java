@@ -10,5 +10,6 @@ import java.util.UUID;
 
 @Repository
 public interface WorkoutTemplateRepository extends JpaRepository<WorkoutTemplate, UUID> {
+    java.util.Optional<WorkoutTemplate> findByUserAndClientId(User user, UUID clientId);
     List<WorkoutTemplate> findByUserOrderByCreatedAtDesc(User user);
 }

@@ -35,8 +35,8 @@ class WorkoutControllerTest {
     @Test
     void create_returns201_withValidRequest() throws Exception {
         WorkoutResponse stub = new WorkoutResponse(
-                UUID.randomUUID(), "Push Day", Instant.now(), null,
-                new BigDecimal("1000"), null, null, new BigDecimal("8.5"), List.of());
+                UUID.randomUUID(), null, "Push Day", Instant.now(), null,
+                new BigDecimal("1000"), null, null, new BigDecimal("8.5"), List.of(), null);
         when(workoutService.create(any())).thenReturn(stub);
 
         mockMvc.perform(post("/api/v1/workouts")
@@ -84,8 +84,8 @@ class WorkoutControllerTest {
     @Test
     void getAll_returns200_withPagedResults() throws Exception {
         WorkoutResponse stub = new WorkoutResponse(
-                UUID.randomUUID(), "Leg Day", Instant.now(), null,
-                new BigDecimal("500"), null, null, null, List.of());
+                UUID.randomUUID(), null, "Leg Day", Instant.now(), null,
+                new BigDecimal("500"), null, null, null, List.of(), null);
         when(workoutService.getAll(any()))
                 .thenReturn(new PageImpl<>(List.of(stub), PageRequest.of(0, 10), 1));
 

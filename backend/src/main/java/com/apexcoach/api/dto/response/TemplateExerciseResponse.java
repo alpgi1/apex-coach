@@ -15,7 +15,9 @@ public record TemplateExerciseResponse(
         Integer targetRepsMax,
         BigDecimal targetRpe,
         Integer restTargetSeconds,
-        BigDecimal targetWeightKg
+        BigDecimal targetWeightKg,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(604800) Integer targetDurationSec,
+        @jakarta.validation.constraints.Positive BigDecimal targetDistanceM
 ) {
     public static TemplateExerciseResponse from(TemplateExercise te) {
         return new TemplateExerciseResponse(
@@ -28,7 +30,7 @@ public record TemplateExerciseResponse(
                 te.getTargetRepsMax(),
                 te.getTargetRpe(),
                 te.getRestTargetSeconds(),
-                te.getTargetWeightKg()
+                te.getTargetWeightKg(),te.getTargetDurationSec(),te.getTargetDistanceM()
         );
     }
 }

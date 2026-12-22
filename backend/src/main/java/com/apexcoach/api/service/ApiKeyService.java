@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
@@ -26,11 +25,16 @@ public class ApiKeyService {
     private static final int KEY_RANDOM_BYTES = 32;
 
     private final ApiKeyRepository apiKeyRepository;
+    private final UserDeletionService lifecycle;
+    private final org.springframework.jdbc.core.JdbcTemplate sql;
 
     public record GeneratedKey(ApiKey apiKey, String plaintextKey) {}
 
     @Transactional
     public GeneratedKey generateKey(User user, String name) {
+        lifecycle.lockIdentity(user.getSupabaseId());
+        if (lifecycle.state(user.getSupabaseId()) != UserDeletionService.State.ACTIVE)
+            throw new UserDeletionService.Closing();
         SecureRandom random = new SecureRandom();
         byte[] bytes = new byte[KEY_RANDOM_BYTES];
         random.nextBytes(bytes);
@@ -42,7 +46,7 @@ public class ApiKeyService {
 
         ApiKey apiKey = ApiKey.builder()
                 .user(user)
-                .name(name)
+                .name(name.trim())
                 .keyHash(keyHash)
                 .keyPrefix(keyPrefix)
                 .build();
@@ -57,7 +61,10 @@ public class ApiKeyService {
         }
         String hash = sha256(rawKey);
         Optional<ApiKey> apiKey = apiKeyRepository.findByKeyHashAndIsActiveTrueWithUser(hash);
-        apiKey.ifPresent(key -> key.setLastUsedAt(Instant.now()));
+        // Avoid a whole-entity update racing a revocation and restoring is_active.
+        if (apiKey.isPresent() && sql.update(
+                "UPDATE api_keys SET last_used_at=now() WHERE id=? AND is_active",
+                apiKey.get().getId()) != 1) return Optional.empty();
         return apiKey.map(ApiKey::getUser);
     }
 

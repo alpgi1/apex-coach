@@ -60,10 +60,32 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(GeminiApiException.class)
     public ResponseEntity<ApiResponse<Void>> handleGeminiError(GeminiApiException ex) {
-        log.error("Gemini API error: {}", ex.getMessage(), ex);
+        log.warn("AI provider unavailable");
         return ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body(ApiResponse.error("AI service temporarily unavailable"));
+    }
+
+    @ExceptionHandler(com.apexcoach.api.service.DeletionLedger.DeletedObject.class)
+    public ResponseEntity<ApiResponse<Void>> handleDeleted() {
+        return ResponseEntity.status(HttpStatus.GONE).body(ApiResponse.error("Deleted"));
+    }
+
+    @ExceptionHandler({WriteConflict.class,org.springframework.dao.OptimisticLockingFailureException.class})
+    public ResponseEntity<Void> handleConflict() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
+
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+            org.springframework.web.bind.MissingRequestHeaderException.class})
+    public ResponseEntity<Void> badPayload() {
+        return ResponseEntity.badRequest().build();
+    }
+
+    @ExceptionHandler(com.apexcoach.api.service.UserDeletionService.Closing.class)
+    public ResponseEntity<ApiResponse<Void>> handleClosingAccount() {
+        return ResponseEntity.status(HttpStatus.LOCKED).header("X-Apex-Account", "closed").body(ApiResponse.error("Account closed or pending deletion"));
     }
 
     @ExceptionHandler(Exception.class)

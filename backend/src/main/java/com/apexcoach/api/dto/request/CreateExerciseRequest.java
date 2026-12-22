@@ -16,9 +16,9 @@ public record CreateExerciseRequest(
         @NotNull(message = "Primary muscle group is required")
         MuscleGroup primaryMuscleGroup,
 
-        List<String> primaryMuscles,
+        @Size(max = 24) List<@NotBlank @Size(max = 40) String> primaryMuscles,
 
-        List<String> secondaryMuscles,
+        @Size(max = 24) List<@NotBlank @Size(max = 40) String> secondaryMuscles,
 
         @NotNull(message = "Equipment type is required")
         EquipmentType equipment,
@@ -39,5 +39,20 @@ public record CreateExerciseRequest(
         @Size(max = 2000, message = "Instructions must be at most 2000 characters")
         String instructions,
 
-        String videoUrl
-) {}
+        @Size(max = 255) String videoUrl,
+        Boolean archived,
+        @Pattern(regexp = "strength|body|timed|carry|cardio|assisted") String measurement,
+        @Pattern(regexp = "standard|single|sides|paired|pairedSides|alternating") String loadPattern,
+        Long baseRevision,
+        java.util.UUID operationId
+) {
+    @AssertTrue(message = "Check target range and load pattern")
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public boolean isValidProfile() {
+        if (idealRepsMin > idealRepsMax) return false;
+        if (loadPattern == null || loadPattern.equals("standard")) return true;
+        if (loadPattern.equals("sides")) return "strength".equals(measurement) || "body".equals(measurement);
+        return equipment == EquipmentType.DUMBBELL
+                && ("strength".equals(measurement) || ("carry".equals(measurement) && loadPattern.equals("paired")));
+    }
+}

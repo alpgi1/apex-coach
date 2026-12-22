@@ -1,3 +1,4 @@
+import { Colors } from '../../src/constants/theme';
 import { Stack } from 'expo-router';
 
 export default function FeaturedPlanLayout() {
@@ -5,7 +6,7 @@ export default function FeaturedPlanLayout() {
         <Stack
             screenOptions={{
                 headerShown: false,
-                contentStyle: { backgroundColor: '#0A0A0A' },
+                contentStyle: { backgroundColor: Colors.canvas },
             }}
         />
     );

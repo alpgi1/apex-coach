@@ -21,6 +21,15 @@ import java.util.UUID;
 @Builder
 public class BodyWeightLog {
 
+    @Version
+    private long revision;
+
+    @Column(name = "last_operation")
+    private UUID lastOperation;
+
+    @Column(length = 80)
+    private String zone;
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

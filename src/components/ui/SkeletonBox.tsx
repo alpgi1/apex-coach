@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import { useEffect } from 'react';
 import { ViewStyle } from 'react-native';
 import Animated, {
@@ -20,10 +21,7 @@ export default function SkeletonBox({ width = '100%', height = 16, borderRadius 
 
     useEffect(() => {
         opacity.value = withRepeat(
-            withSequence(
-                withTiming(0.7, { duration: 750 }),
-                withTiming(0.35, { duration: 750 }),
-            ),
+            withSequence(withTiming(0.7, { duration: 750 }), withTiming(0.35, { duration: 750 })),
             -1,
             false,
         );
@@ -38,7 +36,7 @@ export default function SkeletonBox({ width = '100%', height = 16, borderRadius 
                     width: width as any,
                     height,
                     borderRadius,
-                    backgroundColor: 'rgba(255,255,255,0.1)',
+                    backgroundColor: Colors.soft,
                 },
                 animStyle,
                 style,

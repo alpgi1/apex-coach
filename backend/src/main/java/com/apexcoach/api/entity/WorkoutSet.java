@@ -20,6 +20,9 @@ public class WorkoutSet {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    @Embedded
+    private SetMetric metric;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "exercise_log_id", nullable = false)
     private ExerciseLog exerciseLog;
@@ -27,7 +30,7 @@ public class WorkoutSet {
     @Column(name = "set_number", nullable = false)
     private int setNumber;
 
-    @Column(name = "weight_kg", nullable = false, precision = 6, scale = 2)
+    @Column(name = "weight_kg", nullable = false, precision = 10, scale = 5)
     @Builder.Default
     private BigDecimal weightKg = BigDecimal.ZERO;
 

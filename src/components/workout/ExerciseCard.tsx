@@ -1,54 +1,46 @@
+import { AdviceDetails } from '../AdviceDetails';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useEffect } from 'react';
-import {
-    Alert,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
-} from 'react-native';
+import { useWorkoutStore } from '../../store/workoutStore';
+import { getAllExercises } from '../../services/storage/exerciseStorage';
+import SetClock from './SetClock';
+import { useState, useRef } from 'react';
+import { useWindowDimensions, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import ReanimatedSwipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, {
-    type SharedValue,
-    useAnimatedStyle,
-    useSharedValue,
-    withSequence,
-    withSpring,
-} from 'react-native-reanimated';
-import { AICoachProgressionResponse } from '../../types/api.types';
+import ExerciseThumbnail, { exerciseLabel, subtitle } from './ExerciseThumbnail';
+import { Colors as C } from '../../constants/theme';
+
+import { ExerciseMetadata } from '../../types/exercise.types';
 import { ExerciseLog, WorkoutSet } from '../../types/workout.types';
+import {
+    canUsePair,
+    replacePlannedExercise,
+    targetSummary,
+    convertLoad,
+    parseMeasuredSet,
+    Entry,
+    kindOf,
+    sideSpecific,
+    alternating,
+    measurementSummary,
+} from '../../utils/setEntry';
 import RPESelector from './RPESelector';
 
-/* ──────────────── types shared with workout.tsx ──────────────── */
-
-export interface SetRowDraft {
-    weight: string;
-    reps: string;
-    rpe: string;
-}
-
-const WARMUP_COLOR = '#30D158';
-const DROP_COLOR = '#5AC8FA'; // iOS system blue
-
-const clampInput = (v: string, max: number): string => {
-    const n = parseFloat(v);
-    if (!isNaN(n) && n > max) return String(max);
-    return v;
-};
+export type SetRowDraft = Entry;
 
 interface ExerciseCardProps {
     log: ExerciseLog;
-    exerciseName: string;
-    suggestion: AICoachProgressionResponse | null;
-    targetRIR: number;
+    exercise?: ExerciseMetadata;
+    perHand: boolean;
+    suggestion: ReturnType<typeof import('../../utils/progressionLogic').recentAdvice>;
     getDraft: (s: WorkoutSet) => SetRowDraft;
     updateDraft: (setId: string, field: keyof SetRowDraft, value: string) => void;
-    tryAutoComplete: (logId: string, setId: string, isCompleted: boolean, merged: SetRowDraft) => void;
-    completeSet: (logId: string, setId: string) => void;
-    updateSetValues: (logId: string, setId: string, w: number, r: number, rpe?: number) => void;
+    completeSet: (
+        logId: string,
+        setId: string,
+        values: import('../../utils/finalizeWorkout').ConfirmedSet | null,
+    ) => void;
     removeSet: (logId: string, setId: string) => void;
     addWarmupSet: (logId: string) => void;
     addDropSet: (logId: string) => void;
@@ -57,85 +49,14 @@ interface ExerciseCardProps {
     onRemoveLog: (logId: string) => void;
 }
 
-/* ──────────────── swipe delete action ────────────────────────── */
-
-function RightSwipeAction({ drag }: { drag: SharedValue<number> }) {
-    const animStyle = useAnimatedStyle(() => ({
-        transform: [{ translateX: drag.value + 70 }],
-    }));
-
-    return (
-        <Animated.View
-            style={[
-                {
-                    width: 70,
-                    backgroundColor: '#FF3B30',
-                    justifyContent: 'center',
-                    alignItems: 'center',
-                },
-                animStyle,
-            ]}
-        >
-            <Ionicons name="trash-outline" size={22} color="white" />
-        </Animated.View>
-    );
-}
-
-/* ──────────────── animated checkmark ─────────────────────────── */
-
-function AnimatedCheckmark({ isCompleted }: { isCompleted: boolean }) {
-    const scale = useSharedValue(1);
-
-    useEffect(() => {
-        if (isCompleted) {
-            scale.value = withSequence(
-                withSpring(1.3, { damping: 6, stiffness: 200 }),
-                withSpring(1, { damping: 8, stiffness: 200 }),
-            );
-        } else {
-            scale.value = 1;
-        }
-    }, [isCompleted]);
-
-    const animStyle = useAnimatedStyle(() => ({
-        transform: [{ scale: scale.value }],
-    }));
-
-    return (
-        <Animated.View
-            style={[
-                {
-                    width: 28,
-                    height: 28,
-                    borderRadius: 14,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: isCompleted ? '#FF6000' : 'transparent',
-                    borderWidth: isCompleted ? 0 : 2,
-                    borderColor: '#3A3A3C',
-                },
-                animStyle,
-            ]}
-        >
-            {isCompleted && (
-                <Ionicons name="checkmark" size={16} color="#FFFFFF" />
-            )}
-        </Animated.View>
-    );
-}
-
-/* ──────────────── main component ─────────────────────────────── */
-
 export default function ExerciseCard({
     log,
-    exerciseName,
+    exercise,
+    perHand,
     suggestion,
-    targetRIR,
     getDraft,
     updateDraft,
-    tryAutoComplete,
     completeSet,
-    updateSetValues,
     removeSet,
     addWarmupSet,
     addDropSet,
@@ -143,229 +64,497 @@ export default function ExerciseCard({
     onCollapse,
     onRemoveLog,
 }: ExerciseCardProps) {
-    const handleRemove = () => {
-        const hasCompletedSets = log.sets.some((s) => s.isCompleted);
-        if (hasCompletedSets) {
-            Alert.alert(
-                'Remove Exercise',
-                'This exercise has completed sets. Remove it anyway?',
-                [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Remove', style: 'destructive', onPress: () => onRemoveLog(log.id) },
-                ],
+    const [error, setError] = useState('');
+    const [choices, setChoices] = useState<ExerciseMetadata[] | null>(null);
+    const pristine =
+        !!exercise &&
+        !!log.target &&
+        log.sets.every(
+            (row) => !row.isCompleted && !row.entry && !row.intervalPlan && row.clockStarted == null,
+        );
+    const alternatives = async () => {
+        if (!pristine || !exercise) return;
+        if (choices) {
+            setChoices(null);
+            return;
+        }
+        try {
+            const all = await getAllExercises();
+            const original = all.find(
+                (ex) => !ex.archived && ex.id === log.target?.exerciseId && ex.id !== exercise.id,
             );
-        } else {
-            onRemoveLog(log.id);
+            const matches = all.filter(
+                (ex) =>
+                    ex.id !== original?.id &&
+                    !ex.archived &&
+                    ex.equipment !== exercise.equipment &&
+                    ex.primaryMuscleGroup === exercise.primaryMuscleGroup &&
+                    kindOf(ex) === kindOf(exercise) &&
+                    sideSpecific(ex) === sideSpecific(exercise) &&
+                    ex.primaryMuscles.some((m) => exercise.primaryMuscles.includes(m)),
+            );
+            setChoices(original ? [original, ...matches.slice(0, 5)] : matches.slice(0, 5));
+        } catch {
+            setError('Alternatifler yüklenemedi.');
         }
     };
+    const swap = (next: ExerciseMetadata) => {
+        if (!pristine || !exercise || !log.target) return;
+        const replacement = replacePlannedExercise(
+            log,
+            exercise,
+            next,
+            exerciseLabel(exercise.equipment),
+            exerciseLabel(next.equipment),
+        );
+        if (replacement !== log) useWorkoutStore.getState().replaceLog(replacement);
+        setChoices(null);
+    };
+    const pair = canUsePair(exercise);
+    const unit = useWorkoutStore((state) => state.activeSession?.unit ?? 'KG');
+    const kind = kindOf(exercise),
+        bodyweight = kind === 'body',
+        cardio = kind === 'cardio',
+        timed = kind === 'timed',
+        carry = kind === 'carry',
+        assisted = kind === 'assisted';
+    const name = exercise?.name ?? 'Hareket';
+    const first = log.sets.find((s) => !s.isCompleted);
+    const done = log.sets.filter((s) => s.isCompleted).length;
 
+    const sides = sideSpecific(exercise);
+    const label = unit === 'KG' ? 'kg' : 'lb';
+    const weightLabel = assisted
+        ? 'Destek ' + label
+        : bodyweight
+          ? '+ ' + label
+          : perHand
+            ? label + ' / el'
+            : label;
+    const fields: [keyof Entry, string][] = cardio
+        ? [
+              ['minutes', 'dk'],
+              ['seconds', 'sn'],
+              ['distance', 'km'],
+          ]
+        : timed
+          ? [
+                ['seconds', 'Saniye'],
+                ['rounds', 'Tur'],
+            ]
+          : carry
+            ? [
+                  ['weight', weightLabel],
+                  ['distance', 'Metre'],
+              ]
+            : sides
+              ? [
+                    ['weight', weightLabel],
+                    ['reps', 'Sol'],
+                    ['right', 'Sağ'],
+                ]
+              : [
+                    ['weight', weightLabel],
+                    ['reps', alternating(exercise) ? 'Toplam' : 'Tekrar'],
+                ];
+    const clockSet = log.sets.find((s) => s.clockStarted != null) ?? first;
+    const lastTap = useRef({ id: '', time: 0 });
+    const { width, fontScale } = useWindowDimensions();
+    const largeText = fontScale > 1.4;
+    const stacked = fontScale > 1.2 || width < (fields.length >= 3 ? 390 : 340);
+    const worked = log.sets.filter((s) => s.isCompleted && s.setType === 'WORKING').length;
+    // Draft text belongs to the unit used when it was typed. Toggle all rows
+    // together and keep the original total in the workout store.
+    const changeUnit = (next: boolean) => {
+        if (next === perHand) return;
+        const converted = log.sets.map((s) => convertLoad(getDraft(s).weight, next, unit));
+        if (
+            converted.some((v) => v === null || Number(v.replace(',', '.')) > (unit === 'KG' ? 500 : 1102.311))
+        ) {
+            setError('Önce ağırlık girişini kontrol et.');
+            return;
+        }
+        useWorkoutStore.getState().replaceLog({
+            ...log,
+            perHand: next,
+            sets: log.sets.map((s, i) => ({ ...s, entry: { ...getDraft(s), weight: converted[i]! } })),
+        });
+        setError('');
+    };
+
+    function toggle(set: WorkoutSet) {
+        const now = Date.now();
+        if (
+            lastTap.current.id === set.id &&
+            now - lastTap.current.time >= 0 &&
+            now - lastTap.current.time < 250
+        )
+            return;
+        setError('');
+        if (!set.isCompleted) {
+            const draft = getDraft(set);
+            if (set.clockStarted) {
+                setError('Süreyi duraklatıp tekrar kaydet.');
+                return;
+            }
+            const values = parseMeasuredSet(draft, exercise, perHand, unit);
+            if (!values) {
+                setError(
+                    !exercise
+                        ? 'Hareket bilgisi yüklenemedi.'
+                        : cardio
+                          ? 'Aktif süre gir. Saniye 0–59, mesafe isteğe bağlı.'
+                          : timed
+                            ? 'Toplam saniye gir. Tur sayısı isteğe bağlı.'
+                            : carry
+                              ? 'Yükü ve mesafeyi gir.'
+                              : sides
+                                ? 'Her iki tarafın tekrarını ve yükü kontrol et.'
+                                : assisted
+                                  ? 'Destek miktarı ve 1–100 tekrar gir.'
+                                  : '1–100 tam tekrar gir. ' +
+                                    (bodyweight
+                                        ? 'Ek yük boş kalabilir.'
+                                        : 'Toplam yük 0’dan büyük ve en fazla ' +
+                                          (unit === 'KG' ? '500 kg' : '1102,311 lb') +
+                                          ' olmalı.'),
+                );
+                return;
+            }
+            if (set.trace?.length) values.metric.intervalTimeline = set.trace.join(',');
+            completeSet(log.id, set.id, {
+                ...values,
+                rpe: draft.rpe ? (Number(draft.rpe) as WorkoutSet['rpe']) : undefined,
+            });
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+        } else completeSet(log.id, set.id, null);
+        lastTap.current = { id: set.id, time: now };
+    }
     return (
-        <GestureHandlerRootView className="mb-2">
-            <View className="rounded-2xl border border-white/10 bg-white/[0.07] p-4">
-                {/* Exercise header */}
+        <GestureHandlerRootView style={styles.card}>
+            <View style={styles.row}>
                 <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={name + ' hareketini daralt'}
                     onPress={onCollapse}
-                    className="flex-row items-center justify-between mb-2 active:opacity-70"
+                    style={styles.header}
                 >
-                    <View className="flex-row items-center flex-1 mr-2">
-                        <Ionicons name="chevron-up" size={16} color="rgba(255,255,255,0.35)" style={{ marginRight: 8 }} />
-                        <Text className="text-white text-lg font-outfit-bold" numberOfLines={1}>
-                            {exerciseName}
+                    {exercise && !largeText && <ExerciseThumbnail exercise={exercise} />}
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.kicker}>
+                            {done} / {log.sets.length} SET
                         </Text>
+                        <Text style={styles.name} numberOfLines={largeText ? undefined : 2}>
+                            {name}
+                        </Text>
+                        {exercise && !!subtitle(exercise) && (
+                            <Text style={styles.label}>{subtitle(exercise)}</Text>
+                        )}
                     </View>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <View className="rounded-full px-3 py-1 bg-white/[0.08]">
-                            <Text className="text-[#8E8E93] text-xs font-outfit-semibold">
-                                WORKING
-                            </Text>
-                        </View>
-                        <Pressable
-                            onPress={handleRemove}
-                            hitSlop={8}
-                            style={({ pressed }) => ({
-                                width: 28,
-                                height: 28,
-                                borderRadius: 8,
-                                backgroundColor: pressed ? 'rgba(255,59,48,0.2)' : 'rgba(255,255,255,0.06)',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                            })}
-                        >
-                            <Ionicons name="trash-outline" size={14} color="#FF3B30" />
-                        </Pressable>
-                    </View>
+                    <Ionicons name="chevron-up" size={17} color={C.muted} />
                 </Pressable>
-
-                {/* Progressive overload suggestion */}
-                {suggestion && suggestion.exerciseId === log.exerciseId && (
-                    <View className="mb-3">
-                        <Text className="text-[#FF6000] text-sm font-outfit-semibold">
-                            Suggested: {suggestion.suggestedWeightKg}kg x{' '}
-                            {suggestion.suggestedRepsMin}-{suggestion.suggestedRepsMax} @ RPE {10 - targetRIR}
-                        </Text>
-                        <Text className="text-[#8E8E93] text-xs mt-0.5 italic">
-                            {suggestion.rationale}
-                        </Text>
-                    </View>
-                )}
-
-                {/* Add Warm-Up + Drop Set buttons */}
-                <View className="flex-row gap-4 mb-3">
-                    <Pressable
-                        onPress={() => addWarmupSet(log.id)}
-                        className="flex-row items-center active:opacity-70"
-                    >
-                        <Ionicons name="flame-outline" size={14} color={WARMUP_COLOR} style={{ marginRight: 4 }} />
-                        <Text style={{ color: WARMUP_COLOR, fontSize: 13, fontWeight: '600' }}>
-                            + Warm-Up
-                        </Text>
-                    </Pressable>
-                    <Pressable
-                        onPress={() => addDropSet(log.id)}
-                        className="flex-row items-center active:opacity-70"
-                    >
-                        <Ionicons name="trending-down-outline" size={14} color={DROP_COLOR} style={{ marginRight: 4 }} />
-                        <Text style={{ color: DROP_COLOR, fontSize: 13, fontWeight: '600' }}>
-                            + Drop Set
-                        </Text>
-                    </Pressable>
-                </View>
-
-                {/* Set table header */}
-                <View className="flex-row items-center mb-2 px-1">
-                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold w-10">SET</Text>
-                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">KG</Text>
-                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">REPS</Text>
-                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold flex-1 text-center">RPE</Text>
-                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold w-10 text-center">✓</Text>
-                </View>
-
-                {/* Set rows */}
-                {log.sets.map((s) => {
-                    const draft = getDraft(s);
-                    const canDelete = log.sets.length > 1;
-                    return (
-                        <ReanimatedSwipeable
-                            key={s.id}
-                            friction={2}
-                            rightThreshold={40}
-                            enabled={canDelete && !s.isCompleted}
-                            onSwipeableOpen={() => {
-                                removeSet(log.id, s.id);
+                <Pressable
+                    onPress={() => onRemoveLog(log.id)}
+                    accessibilityLabel="Hareketi kaldır"
+                    accessibilityRole="button"
+                    style={styles.icon}
+                >
+                    <Ionicons name="trash-outline" size={18} color={C.negative} />
+                </Pressable>
+            </View>
+            {log.target && (
+                <Text style={styles.help}>
+                    {targetSummary(log, unit, kind)} · {worked}/{log.target.targetSets} tamamlandı
+                </Text>
+            )}
+            {pristine && (
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: choices !== null }}
+                    onPress={alternatives}
+                    style={{ minHeight: 48, justifyContent: 'center' }}
+                >
+                    <Text style={styles.link}>
+                        {choices ? 'Alternatifleri kapat' : 'Ekipman dolu mu? Alternatif seç'}
+                    </Text>
+                </Pressable>
+            )}
+            {pristine && choices && (
+                <View style={{ gap: 5 }}>
+                    <Text style={styles.help}>
+                        {choices.length
+                            ? 'Aynı kas grubundan bir hareket seç. Yalnız bu seansta değişir. Yeni ağırlığı kendin gir.'
+                            : 'Bu hareket için farklı ekipman bulunamadı.'}
+                    </Text>
+                    {choices.map((next) => (
+                        <Pressable
+                            key={next.id}
+                            accessibilityRole="button"
+                            onPress={() => swap(next)}
+                            style={{
+                                backgroundColor: C.tint,
+                                borderRadius: 12,
+                                minHeight: 48,
+                                paddingHorizontal: 10,
+                                justifyContent: 'center',
                             }}
-                            renderRightActions={(_progress: SharedValue<number>, drag: SharedValue<number>) => (
-                                <RightSwipeAction drag={drag} />
-                            )}
-                            overshootRight={false}
                         >
-                            <View
-                                className="flex-row items-center py-2 px-1 border-b border-[#3A3A3C]"
-                                style={
-                                    s.setType === 'WARMUP'
-                                        ? styles.warmupRow
-                                        : s.setType === 'DROP'
-                                            ? styles.dropRow
-                                            : undefined
-                                }
+                            <Text style={styles.link}>
+                                {next.id === log.target?.exerciseId ? 'İlk harekete dön · ' : ''}
+                                {next.name} · {exerciseLabel(next.equipment)}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
+            )}
+            {(cardio ||
+                exercise?.equipment === 'MACHINE' ||
+                exercise?.equipment === 'CABLE' ||
+                exercise?.equipment === 'SMITH_MACHINE') && (
+                <View style={{ marginTop: 10, gap: 5 }}>
+                    <Text style={styles.label}>İstasyon veya parkur adı (isteğe bağlı)</Text>
+                    <TextInput
+                        accessibilityLabel="İstasyon veya parkur adı"
+                        maxLength={40}
+                        autoCorrect={false}
+                        placeholder={cardio ? 'Örn. Dış parkur veya bant 2' : 'Örn. Salon A · Makine 3'}
+                        placeholderTextColor={C.muted}
+                        style={styles.input}
+                        value={log.station ?? ''}
+                        onChangeText={(station) => useWorkoutStore.getState().setStation(log.id, station)}
+                    />
+                    <Text style={styles.label}>
+                        Aynı yerdeki setleri karşılaştırmak için aynı etiketi kullan.
+                    </Text>
+                </View>
+            )}
+            {suggestion?.exerciseId === log.exerciseId && (
+                <View style={styles.suggestion}>
+                    <Text style={styles.link}>{suggestion.rationale}</Text>
+                    <AdviceDetails key={log.exerciseId + ':' + log.station} suggestion={suggestion} />
+                </View>
+            )}
+            {cardio && (
+                <Text style={styles.help}>
+                    Aktif süreyi gir veya sayaç kullan. Mesafe eklersen tempo hesaplanır.
+                </Text>
+            )}
+            {alternating(exercise) && (
+                <Text style={styles.help}>Dönüşümlü · Tek dambıl yükü ve iki kolun toplam tekrarı.</Text>
+            )}
+            {assisted && <Text style={styles.help}>Destek miktarı hacme eklenmez.</Text>}
+            {exercise?.equipment === 'BARBELL' && <Text style={styles.help}>Bar dahil toplam ağırlık.</Text>}
+            {(cardio || timed) && clockSet && (
+                <SetClock
+                    key={clockSet.id}
+                    logId={log.id}
+                    set={clockSet}
+                    draft={getDraft(clockSet)}
+                    cardio={cardio}
+                />
+            )}
+            {pair && (
+                <View style={[styles.units, largeText && { flexDirection: 'column' }]}>
+                    {[true, false].map((one) => (
+                        <Pressable
+                            key={String(one)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: perHand === one }}
+                            onPress={() => changeUnit(one)}
+                            style={[styles.choice, perHand === one && styles.chosen]}
+                        >
+                            <Text style={[styles.link, perHand === one && styles.white]}>
+                                {one ? 'El başına' : 'Toplam'}
+                            </Text>
+                        </Pressable>
+                    ))}
+                </View>
+            )}
+            {!stacked && (
+                <View style={styles.tableHead}>
+                    <Text style={[styles.label, styles.index]}>Set</Text>
+                    {fields.map(([key, title]) => (
+                        <Text key={key} style={[styles.label, styles.col]}>
+                            {title}
+                        </Text>
+                    ))}
+                    <Text style={[styles.label, styles.col]}>RPE</Text>
+                    <View style={{ width: 48 }} />
+                </View>
+            )}
+            {log.sets.map((s) => {
+                const d = getDraft(s);
+                const enabled = !s.isCompleted;
+                const tag = s.setType === 'WARMUP' ? 'I' : s.setType === 'DROP' ? 'A' : s.setNumber;
+                return (
+                    <ReanimatedSwipeable
+                        key={s.id}
+                        enabled={enabled && log.sets.length > 1 && s.clockStarted == null}
+                        friction={2}
+                        rightThreshold={40}
+                        onSwipeableOpen={() => removeSet(log.id, s.id)}
+                        renderRightActions={() => (
+                            <View style={[styles.icon, { backgroundColor: C.negative }]}>
+                                <Ionicons name="trash-outline" size={18} color={C.surface} />
+                            </View>
+                        )}
+                        overshootRight={false}
+                    >
+                        <View
+                            style={[
+                                styles.setRow,
+                                stacked && { flexWrap: 'wrap', gap: 6, padding: 6, marginTop: 8 },
+                                first === s && styles.active,
+                                s.isCompleted && styles.saved,
+                            ]}
+                        >
+                            <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={s.setNumber + '. seti sil'}
+                                disabled={!enabled || log.sets.length <= 1 || s.clockStarted != null}
+                                onPress={() => removeSet(log.id, s.id)}
+                                style={[
+                                    styles.index,
+                                    { minHeight: 48, justifyContent: 'center', alignItems: 'center' },
+                                ]}
                             >
                                 <Text
-                                    className="w-10 font-outfit-bold"
-                                    style={{
-                                        color: s.isCompleted
-                                            ? 'white'
-                                            : s.setType === 'WARMUP'
-                                                ? WARMUP_COLOR
-                                                : s.setType === 'DROP'
-                                                    ? DROP_COLOR
-                                                    : '#FF6000',
-                                    }}
+                                    accessibilityLabel={
+                                        s.setType === 'WARMUP'
+                                            ? 'Isınma'
+                                            : s.setType === 'DROP'
+                                              ? 'Azalan yük'
+                                              : String(tag)
+                                    }
+                                    style={styles.label}
                                 >
-                                    {s.setType === 'WARMUP' ? 'W' : s.setType === 'DROP' ? 'D' : s.setNumber}
+                                    {tag}
                                 </Text>
-                                <TextInput
-                                    style={styles.setInput}
-                                    placeholder="kg"
-                                    placeholderTextColor="#8E8E93"
-                                    keyboardType="numeric"
-                                    value={draft.weight}
-                                    onChangeText={(v) => {
-                                        const val = clampInput(v, 500);
-                                        updateDraft(s.id, 'weight', val);
-                                        const w = parseFloat(val);
-                                        const r = parseInt(draft.reps, 10);
-                                        if (!isNaN(w) && !isNaN(r)) {
-                                            const rpe = parseFloat(draft.rpe);
-                                            updateSetValues(log.id, s.id, w, r, isNaN(rpe) ? undefined : rpe);
-                                        }
-                                        tryAutoComplete(log.id, s.id, s.isCompleted, { ...draft, weight: val });
-                                    }}
-                                />
-                                <TextInput
-                                    style={styles.setInput}
-                                    placeholder="reps"
-                                    placeholderTextColor="#8E8E93"
-                                    keyboardType="numeric"
-                                    value={draft.reps}
-                                    onChangeText={(v) => {
-                                        const val = clampInput(v, 100);
-                                        updateDraft(s.id, 'reps', val);
-                                        const w = parseFloat(draft.weight);
-                                        const r = parseInt(val, 10);
-                                        if (!isNaN(w) && !isNaN(r)) {
-                                            const rpe = parseFloat(draft.rpe);
-                                            updateSetValues(log.id, s.id, w, r, isNaN(rpe) ? undefined : rpe);
-                                        }
-                                        tryAutoComplete(log.id, s.id, s.isCompleted, { ...draft, reps: val });
-                                    }}
-                                />
-                                <RPESelector
-                                    value={draft.rpe ? parseFloat(draft.rpe) : s.rpe}
-                                    onChange={(rpe) => {
-                                        const rpeStr = String(rpe);
-                                        updateDraft(s.id, 'rpe', rpeStr);
-                                        const w = parseFloat(draft.weight);
-                                        const r = parseInt(draft.reps, 10);
-                                        updateSetValues(
-                                            log.id,
-                                            s.id,
-                                            isNaN(w) ? s.weightKg : w,
-                                            isNaN(r) ? s.reps : r,
-                                            rpe
-                                        );
-                                        tryAutoComplete(log.id, s.id, s.isCompleted, { ...draft, rpe: rpeStr });
-                                    }}
-                                    disabled={s.isCompleted}
-                                />
-                                <Pressable
-                                    onPress={() => {
-                                        if (!s.isCompleted) {
-                                            const w = parseFloat(draft.weight);
-                                            const r = parseInt(draft.reps, 10);
-                                            if (!isNaN(w) && !isNaN(r)) {
-                                                const rpe = parseFloat(draft.rpe);
-                                                updateSetValues(log.id, s.id, w, r, isNaN(rpe) ? undefined : rpe);
-                                            }
-                                            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                                        } else {
-                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                        }
-                                        completeSet(log.id, s.id);
-                                    }}
-                                    className="w-10 items-center"
+                                {enabled && log.sets.length > 1 && s.clockStarted == null && (
+                                    <Ionicons name="remove-circle-outline" color={C.muted} size={16} />
+                                )}
+                            </Pressable>
+                            {fields.map(([key, title]) => (
+                                <View
+                                    key={key}
+                                    style={[
+                                        { flex: 1 },
+                                        stacked && {
+                                            flexBasis: largeText ? '65%' : '35%',
+                                            minWidth: largeText ? 138 : 78,
+                                        },
+                                    ]}
                                 >
-                                    <AnimatedCheckmark isCompleted={s.isCompleted} />
-                                </Pressable>
+                                    {stacked && (
+                                        <Text style={[styles.label, { textAlign: 'center' }]}>{title}</Text>
+                                    )}
+                                    <TextInput
+                                        accessibilityHint={title}
+                                        style={styles.input}
+                                        editable={
+                                            enabled &&
+                                            !(
+                                                s.clockStarted != null &&
+                                                (key === 'seconds' || key === 'minutes')
+                                            ) &&
+                                            !(s.intervalPlan && key === 'rounds')
+                                        }
+                                        accessibilityLabel={
+                                            s.setNumber +
+                                            '. set ' +
+                                            (key === 'weight' ? 'ağırlık' : title.toLocaleLowerCase('tr-TR'))
+                                        }
+                                        placeholder={key === 'weight' ? (bodyweight ? '0' : label) : '—'}
+                                        placeholderTextColor={C.muted}
+                                        selectTextOnFocus
+                                        keyboardType={
+                                            key === 'distance' || key === 'weight'
+                                                ? 'decimal-pad'
+                                                : 'number-pad'
+                                        }
+                                        value={d[key] ?? ''}
+                                        onChangeText={(v) => updateDraft(s.id, key, v)}
+                                    />
+                                </View>
+                            ))}
+                            <View style={[styles.col, stacked && { minWidth: largeText ? 120 : 65 }]}>
+                                {stacked && <Text style={[styles.label, { textAlign: 'center' }]}>RPE</Text>}
+                                <RPESelector
+                                    setNumber={s.setNumber}
+                                    onClear={() => updateDraft(s.id, 'rpe', '')}
+                                    value={d.rpe ? Number(d.rpe) : undefined}
+                                    onChange={(v) => updateDraft(s.id, 'rpe', String(v))}
+                                    disabled={!enabled}
+                                />
                             </View>
-                        </ReanimatedSwipeable>
-                    );
-                })}
-
-                {/* + Add Set button */}
+                            <Pressable
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: s.isCompleted }}
+                                aria-checked={s.isCompleted}
+                                accessibilityLabel={s.setNumber + '. set ' + (enabled ? 'kaydet' : 'geri al')}
+                                onPress={() => toggle(s)}
+                                style={styles.icon}
+                            >
+                                <Ionicons
+                                    name={enabled ? 'checkmark-circle-outline' : 'checkmark-circle'}
+                                    size={27}
+                                    color={enabled ? C.brand : C.positive}
+                                />
+                            </Pressable>
+                        </View>
+                        {s.isCompleted && s.metric && (
+                            <Text style={styles.help}>{measurementSummary(s, unit)}</Text>
+                        )}
+                    </ReanimatedSwipeable>
+                );
+            })}
+            {pair && <Text style={styles.help}>İki dambıl · Hacim toplam yükle hesaplanır.</Text>}
+            {bodyweight && <Text style={styles.help}>Ek ağırlık isteğe bağlı.</Text>}
+            {log.target && worked < log.target.targetSets && (
+                <TextInput
+                    accessibilityLabel="Eksik set nedeni"
+                    maxLength={140}
+                    placeholder="Eksik set nedeni (isteğe bağlı)"
+                    placeholderTextColor={C.muted}
+                    value={log.target.skipReason ?? ''}
+                    style={[styles.input, { marginTop: 10 }]}
+                    onChangeText={(skipReason) =>
+                        useWorkoutStore
+                            .getState()
+                            .replaceLog({ ...log, target: { ...log.target!, skipReason } })
+                    }
+                />
+            )}
+            {!!error && (
+                <Text accessibilityRole="alert" style={styles.error}>
+                    {error}
+                </Text>
+            )}
+            <View style={[styles.actions, largeText && { flexDirection: 'column' }]}>
+                {!cardio && !timed && !carry && (
+                    <>
+                        <Pressable
+                            accessibilityRole="button"
+                            style={styles.action}
+                            onPress={() => addWarmupSet(log.id)}
+                        >
+                            <Text style={styles.link}>+ Isınma</Text>
+                        </Pressable>
+                        <Pressable
+                            accessibilityRole="button"
+                            style={styles.action}
+                            onPress={() => addDropSet(log.id)}
+                        >
+                            <Text style={styles.link}>+ Azalan yük</Text>
+                        </Pressable>
+                    </>
+                )}
                 <Pressable
+                    accessibilityRole="button"
+                    style={[styles.action, styles.chosen]}
                     onPress={() => addEmptySets(log.id, 1)}
-                    className="mt-2 border border-[#FF6000] rounded-full py-2.5 items-center active:opacity-70"
                 >
-                    <Text className="text-[#FF6000] font-outfit-bold text-sm">+ Add Set</Text>
+                    <Text style={[styles.link, styles.white]}>{cardio ? '+ Etap' : '+ Set'}</Text>
                 </Pressable>
             </View>
         </GestureHandlerRootView>
@@ -373,21 +562,68 @@ export default function ExerciseCard({
 }
 
 const styles = StyleSheet.create({
-    setInput: {
+    card: {
+        backgroundColor: C.surface,
+        borderColor: C.line,
+        borderWidth: 1,
+        borderRadius: 22,
+        padding: 12,
+        marginBottom: 12,
+    },
+    row: { flexDirection: 'row', alignItems: 'center' },
+    header: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    name: { fontFamily: 'Outfit_700Bold', fontSize: 18, color: C.ink, letterSpacing: -0.4 },
+    kicker: { fontFamily: 'Outfit_700Bold', color: C.brand, fontSize: 11, letterSpacing: 1, marginBottom: 4 },
+    suggestion: { marginTop: 12, gap: 4 },
+    label: { fontFamily: 'Outfit_500Medium', fontSize: 12, color: C.muted },
+    link: { fontFamily: 'Outfit_600SemiBold', fontSize: 13, color: C.brand },
+    units: { marginTop: 16, padding: 4, borderRadius: 15, flexDirection: 'row', backgroundColor: C.soft },
+    choice: {
+        minHeight: 48,
+        justifyContent: 'center',
         flex: 1,
-        backgroundColor: 'rgba(255,255,255,0.06)',
-        borderRadius: 8,
-        color: 'white',
+        alignItems: 'center',
+        paddingVertical: 11,
+        borderRadius: 12,
+    },
+    chosen: { backgroundColor: C.brand },
+    white: { color: C.surface },
+    tableHead: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, marginTop: 5 },
+    index: { width: 48, textAlign: 'center' },
+    col: { flex: 1, textAlign: 'center' },
+    setRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        minHeight: 58,
+        borderRadius: 14,
+        backgroundColor: C.surface,
+    },
+    active: { backgroundColor: C.tint },
+    saved: { backgroundColor: '#E8F8F2' },
+    input: {
+        minWidth: 0,
+        minHeight: 48,
+        marginHorizontal: 3,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: C.line,
+        backgroundColor: C.surface,
         textAlign: 'center',
-        paddingVertical: 8,
-        marginHorizontal: 4,
+        fontFamily: 'Outfit_600SemiBold',
+        fontSize: 16,
+        color: C.ink,
+        paddingHorizontal: 1,
     },
-    warmupRow: {
-        backgroundColor: 'rgba(48,209,88,0.08)',
-        borderRadius: 12,
-    },
-    dropRow: {
-        backgroundColor: 'rgba(90,200,250,0.08)',
-        borderRadius: 12,
+    icon: { width: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+    help: { fontSize: 12, color: C.muted, marginTop: 10 },
+    error: { fontSize: 13, color: C.negative, marginTop: 10 },
+    actions: { flexDirection: 'row', marginTop: 13, gap: 5 },
+    action: {
+        flex: 1,
+        minHeight: 48,
+        borderRadius: 15,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: C.tint,
     },
 });

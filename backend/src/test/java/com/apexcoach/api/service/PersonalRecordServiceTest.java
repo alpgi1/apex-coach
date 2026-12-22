@@ -94,8 +94,11 @@ class PersonalRecordServiceTest {
         PersonalRecordResponse response = personalRecordService.getForExercise(exercise.getId());
 
         // Set B has higher estimated 1RM even though Set A has higher raw weight
-        assertThat(response.maxWeightKg()).isEqualByComparingTo("80");
-        assertThat(response.repsAtMaxWeight()).isEqualTo(10);
+        assertThat(response.maxWeightKg()).isEqualByComparingTo("90");
+        assertThat(response.estimated1rm()).isEqualByComparingTo("106.67");
+        assertThat(response.repsAtMaxWeight()).isEqualTo(5);
+        assertThat(response.maxWeightSetId()).isEqualTo(setA.getId());
+        assertThat(response.estimateSetId()).isEqualTo(setB.getId());
     }
 
     @Test
@@ -113,15 +116,50 @@ class PersonalRecordServiceTest {
         assertThat(response.estimated1rm()).isEqualByComparingTo("133.33");
     }
 
+    @Test
+    void noLoadAndDistanceRecordsKeepIndependentSourceSetsAndSurviveDeletion() {
+        var first = buildWorkingSet(BigDecimal.ZERO, 0);
+        first.setMetric(new SetMetric("cardio",null,null,900,new BigDecimal("1800"),null,null,null,null,null));
+        var second = buildWorkingSet(BigDecimal.ZERO, 0);
+        second.setMetric(new SetMetric("cardio",null,null,720,new BigDecimal("2000"),null,null,null,null,null));
+        when(authenticatedUserService.getCurrentUser()).thenReturn(user);
+        when(exerciseRepository.findById(exercise.getId())).thenReturn(Optional.of(exercise));
+        when(workoutSetRepository.findByExerciseLogExerciseIdAndExerciseLogSessionUser(exercise.getId(), user))
+                .thenReturn(List.of(first,second)).thenReturn(List.of(first));
+        var result = personalRecordService.getForExercise(exercise.getId());
+        assertThat(result.maxWeightKg()).isNull();
+        assertThat(result.attempts()).hasSize(2);
+        assertThat(result.attempts().getFirst().setId()).isEqualTo(first.getId());
+        assertThat(result.attempts().getLast().setId()).isEqualTo(second.getId());
+        var fallback = personalRecordService.getForExercise(exercise.getId()).attempts().getLast();
+        assertThat(fallback.sessionId()).isEqualTo(first.getExerciseLog().getSession().getId());
+        assertThat(fallback.date()).isEqualTo(first.getExerciseLog().getSession().getStartTime());
+    }
+
+    @Test
+    void separatesStationsForTheSameExercise() {
+        var first = buildWorkingSet(new BigDecimal("30"), 6);
+        first.getExerciseLog().setStation("A");
+        var second = buildWorkingSet(new BigDecimal("60"), 6);
+        second.getExerciseLog().setStation("B");
+        when(authenticatedUserService.getCurrentUser()).thenReturn(user);
+        when(exerciseRepository.findById(exercise.getId())).thenReturn(Optional.of(exercise));
+        when(workoutSetRepository.findByExerciseLogExerciseIdAndExerciseLogSessionUser(exercise.getId(), user))
+                .thenReturn(List.of(first,second));
+        assertThat(personalRecordService.getForExercise(exercise.getId()).attempts())
+                .filteredOn(r -> r.category().equals("externalLoad")).extracting("station")
+                .containsExactlyInAnyOrder("A","B");
+    }
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private WorkoutSet buildWorkingSet(BigDecimal weight, int reps) {
         ExerciseLog log = ExerciseLog.builder()
                 .exercise(exercise)
-                .session(WorkoutSession.builder().user(user).build())
+                .session(WorkoutSession.builder().id(UUID.randomUUID()).startTime(java.time.Instant.now()).user(user).build())
                 .build();
 
-        return WorkoutSet.builder()
+        return WorkoutSet.builder().id(UUID.randomUUID())
                 .weightKg(weight)
                 .reps(reps)
                 .setType(SetType.WORKING)

@@ -1,57 +1,40 @@
-import * as Crypto from 'expo-crypto';
-import { ExerciseLog, RPEScale, SetType, WorkoutSession } from '../../types/workout.types';
-import { WorkoutResponse } from '../api/workoutApi';
+import type { ExerciseLog, WorkoutSession, WorkoutSet } from '../../types/workout.types';
+import type { WorkoutResponse } from '../api/workoutApi';
 import db from './database';
+import { canonicalId } from './defaultExercises';
+import { blocked, enqueue, erase, remember } from './outbox';
 
-interface WorkoutSessionRow {
-    id: string;
-    name: string;
-    startTime: string;
-    endTime: string | null;
-    volumeKg: number;
-    bodyweightKg: number | null;
-    notes: string | null;
-    averageRPE: number | null;
-}
-
-interface ExerciseLogRow {
-    id: string;
-    sessionId: string;
-    exerciseId: string;
-    order: number;
-    notes: string | null;
-}
-
-interface WorkoutSetRow {
-    id: string;
-    exerciseLogId: string;
-    setNumber: number;
-    weightKg: number;
-    reps: number;
-    rpe: RPEScale | null;
-    setType: SetType;
-    restDurationSeconds: number | null;
-    isCompleted: number;
-}
-
-const insertLogsAndSets = async (sessionId: string, logs: ExerciseLog[]): Promise<void> => {
-    for (const log of logs) {
-        await db.runAsync(
-            `INSERT INTO exercise_logs (id, sessionId, exerciseId, "order", notes) 
-             VALUES (?, ?, ?, ?, ?)`,
-            [
-                log.id,
-                sessionId,
-                log.exerciseId,
-                log.order,
-                log.notes || null,
-            ]
+function insertSession(s: WorkoutSession) {
+    db.runSync(
+        `INSERT INTO workout_sessions(id,name,startTime,endTime,volumeKg,bodyweightKg,notes,averageRPE,skippedTargets)
+        VALUES(?,?,?,?,?,?,?,?,?)`,
+        [
+            s.id,
+            s.name,
+            s.startTime,
+            s.endTime ?? null,
+            s.volumeKg,
+            s.bodyweightKg ?? null,
+            s.notes ?? null,
+            s.averageRPE ?? null,
+            s.skipped?.length ? JSON.stringify(s.skipped) : null,
+        ],
+    );
+    for (const [order, log] of s.logs.entries()) {
+        db.runSync(
+            `INSERT INTO exercise_logs(id,sessionId,exerciseId,"order",notes,planTarget,station) VALUES(?,?,?,?,?,?,?)`,
+            log.id,
+            s.id,
+            canonicalId(log.exerciseId),
+            log.order ?? order,
+            log.notes ?? null,
+            log.target ? JSON.stringify(log.target) : null,
+            log.station?.trim() || null,
         );
-
         for (const set of log.sets) {
-            await db.runAsync(
-                `INSERT INTO workout_sets (id, exerciseLogId, setNumber, weightKg, reps, rpe, setType, restDurationSeconds, isCompleted) 
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            db.runSync(
+                `INSERT INTO workout_sets(id,exerciseLogId,setNumber,weightKg,reps,rpe,setType,restDurationSeconds,isCompleted,metric)
+                VALUES(?,?,?,?,?,?,?,?,?,?)`,
                 [
                     set.id,
                     log.id,
@@ -62,205 +45,209 @@ const insertLogsAndSets = async (sessionId: string, logs: ExerciseLog[]): Promis
                     set.setType,
                     set.restDurationSeconds ?? null,
                     set.isCompleted ? 1 : 0,
-                ]
+                    set.metric ? JSON.stringify(set.metric) : null,
+                ],
             );
         }
     }
+}
+
+export async function saveWorkoutSession(s: WorkoutSession) {
+    if (!s.logs.length || !s.logs.every((log) => log.sets.length && log.sets.every((set) => set.isCompleted)))
+        throw new Error('Onaylanmamış set');
+    db.withTransactionSync(() => {
+        insertSession(s);
+        enqueue('workout', 'create', s.id, s);
+        db.runSync('DELETE FROM active_draft WHERE slot=1');
+    });
+}
+
+type StoredLog = Omit<ExerciseLog, 'sets'> & { sessionId: string; planTarget?: string };
+type StoredSet = Omit<WorkoutSet, 'metric' | 'isCompleted'> & {
+    exerciseLogId: string;
+    metric?: string;
+    isCompleted: number;
 };
 
-export const saveWorkoutSession = async (session: WorkoutSession): Promise<void> => {
-    await db.runAsync(
-        `INSERT INTO workout_sessions (id, name, startTime, endTime, volumeKg, bodyweightKg, notes, averageRPE) 
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-            session.id,
-            session.name,
-            session.startTime,
-            session.endTime || null,
-            session.volumeKg,
-            session.bodyweightKg ?? null,
-            session.notes || null,
-            session.averageRPE ?? null,
-        ]
-    );
-
-    await insertLogsAndSets(session.id, session.logs);
-};
-
-const attachLogsAndSets = async (sessionRow: WorkoutSessionRow): Promise<WorkoutSession> => {
-    const logs = await db.getAllAsync<ExerciseLogRow>(
-        `SELECT * FROM exercise_logs WHERE sessionId = ? ORDER BY "order" ASC`,
-        [sessionRow.id]
-    );
-
-    const exerciseLogs: ExerciseLog[] = [];
-    for (const logRow of logs) {
-        const sets = await db.getAllAsync<WorkoutSetRow>(
-            `SELECT * FROM workout_sets WHERE exerciseLogId = ? ORDER BY setNumber ASC`,
-            [logRow.id]
-        );
-
-        exerciseLogs.push({
-            id: logRow.id,
-            exerciseId: logRow.exerciseId,
-            order: logRow.order,
-            notes: logRow.notes || undefined,
-            sets: sets.map(setRow => ({
-                id: setRow.id,
-                setNumber: setRow.setNumber,
-                weightKg: setRow.weightKg,
-                reps: setRow.reps,
-                rpe: setRow.rpe || undefined,
-                setType: setRow.setType,
-                restDurationSeconds: setRow.restDurationSeconds || undefined,
-                isCompleted: setRow.isCompleted === 1
-            }))
-        });
-    }
-
-    return {
-        id: sessionRow.id,
-        name: sessionRow.name,
-        startTime: sessionRow.startTime,
-        endTime: sessionRow.endTime,
-        volumeKg: sessionRow.volumeKg,
-        bodyweightKg: sessionRow.bodyweightKg || undefined,
-        notes: sessionRow.notes || undefined,
-        averageRPE: sessionRow.averageRPE,
-        logs: exerciseLogs
-    };
-};
-
-export const getWorkoutHistory = async (): Promise<WorkoutSession[]> => {
-    const sessions = await db.getAllAsync<WorkoutSessionRow>(
-        `SELECT * FROM workout_sessions ORDER BY startTime DESC`
-    );
-
-    const history = await Promise.all(
-        sessions.map(sessionRow => attachLogsAndSets(sessionRow))
-    );
-
-    return history;
-};
-
-export const getWorkoutSessionById = async (id: string): Promise<WorkoutSession | null> => {
-    const sessionRow = await db.getFirstAsync<WorkoutSessionRow>(
-        `SELECT * FROM workout_sessions WHERE id = ?`,
-        [id]
-    );
-
-    if (!sessionRow) return null;
-
-    return await attachLogsAndSets(sessionRow);
-};
-
-export const updateWorkoutSession = async (session: WorkoutSession): Promise<void> => {
-    await db.runAsync(
-        `UPDATE workout_sessions 
-         SET name = ?, startTime = ?, endTime = ?, volumeKg = ?, bodyweightKg = ?, notes = ?, averageRPE = ?
-         WHERE id = ?`,
-        [
-            session.name,
-            session.startTime,
-            session.endTime || null,
-            session.volumeKg,
-            session.bodyweightKg ?? null,
-            session.notes || null,
-            session.averageRPE ?? null,
-            session.id,
-        ]
-    );
-
-    await db.runAsync(`DELETE FROM exercise_logs WHERE sessionId = ?`, [session.id]);
-
-    await insertLogsAndSets(session.id, session.logs);
-};
-
-export const syncWorkoutId = async (localId: string, backendId: string): Promise<void> => {
-    if (localId === backendId) return;
+function readSkipped(text?: string): WorkoutSession['skipped'] {
+    if (!text) return;
     try {
-        db.execSync('PRAGMA foreign_keys = OFF;');
-        await db.runAsync(`UPDATE exercise_logs SET sessionId = ? WHERE sessionId = ?`, [backendId, localId]);
-        await db.runAsync(`UPDATE workout_sessions SET id = ? WHERE id = ?`, [backendId, localId]);
-    } finally {
-        db.execSync('PRAGMA foreign_keys = ON;');
+        const values: unknown = JSON.parse(text);
+        if (Array.isArray(values))
+            return values
+                .map((v) => readTarget(JSON.stringify(v)))
+                .filter((v): v is NonNullable<typeof v> => !!v && typeof v.exerciseId === 'string');
+    } catch {
+        /* Optional targets may come from older clients. */
     }
-};
+}
 
-export const deleteWorkoutSession = async (id: string): Promise<void> => {
-    // Stamp as deleted FIRST — even if the DELETE below fails,
-    // the sync will not re-insert this workout on the next launch.
-    await db.runAsync(
-        `INSERT OR IGNORE INTO deleted_workout_ids (id, deletedAt) VALUES (?, ?)`,
-        [id, new Date().toISOString()]
+async function readSessions(
+    id?: string,
+    limit = -1,
+    offset = 0,
+    where = '',
+    bindings: (number | string | null)[] = [],
+) {
+    const database = db;
+    const query = `SELECT * FROM workout_sessions ${id ? 'WHERE id=?' : where} ORDER BY startTime DESC,id DESC LIMIT ? OFFSET ?`;
+    const args = id ? [id, limit, offset] : [...bindings, limit, offset];
+    const rows = await database.getAllAsync<WorkoutSession & { skippedTargets?: string }>(query, args);
+    if (!rows.length) return [];
+    // Three reads independent of the page size, including on SQLite builds with a low variable limit.
+    const logsQuery = `SELECT * FROM exercise_logs WHERE sessionId IN (SELECT id FROM (${query}))`;
+    const logs = await database.getAllAsync<StoredLog>(logsQuery + ' ORDER BY "order",id', args);
+    const sets = await database.getAllAsync<StoredSet>(
+        `SELECT * FROM workout_sets WHERE exerciseLogId IN
+        (SELECT id FROM (${logsQuery})) ORDER BY setNumber,id`,
+        args,
     );
-    await db.runAsync(`DELETE FROM workout_sessions WHERE id = ?`, [id]);
-};
+    const sessions = new Map<string, WorkoutSession>(),
+        indexed = new Map<string, ExerciseLog>();
+    for (const { skippedTargets, ...s } of rows)
+        sessions.set(s.id, { ...s, skipped: readSkipped(skippedTargets), logs: [] });
+    for (const { sessionId, planTarget, ...l } of logs) {
+        const log: ExerciseLog = { ...l, sets: [], target: readTarget(planTarget) };
+        indexed.set(l.id, log);
+        sessions.get(sessionId)?.logs.push(log);
+    }
+    for (const { exerciseLogId, metric, isCompleted, ...set } of sets)
+        indexed.get(exerciseLogId)?.sets.push({
+            ...set,
+            isCompleted: !!isCompleted,
+            metric: metric ? JSON.parse(metric) : undefined,
+        });
+    return Array.from(sessions.values());
+}
 
-/** Remove duplicate workouts that share the same startTime (keeps the first inserted row). */
-export const deduplicateWorkouts = async (): Promise<number> => {
-    const dupes = await db.getAllAsync<{ startTime: string; cnt: number }>(
-        `SELECT startTime, COUNT(*) as cnt FROM workout_sessions GROUP BY startTime HAVING cnt > 1`
+export const getWorkoutHistory = (limit = -1, offset = 0) => readSessions(undefined, limit, offset);
+export const getWorkoutSessionById = async (id: string) => (await readSessions(id, 1))[0] ?? null;
+export async function deleteWorkoutSession(id: string) {
+    db.withTransactionSync(() => erase('workout', id));
+}
+
+function readTarget(raw?: string) {
+    if (raw)
+        try {
+            const target = JSON.parse(raw);
+            if (
+                target &&
+                Number.isInteger(target.targetSets) &&
+                target.targetSets > 0 &&
+                target.targetSets <= 100 &&
+                (target.targetRepsMin == null || Number.isInteger(target.targetRepsMin)) &&
+                (target.skipReason == null || typeof target.skipReason === 'string') &&
+                (target.replacedExerciseName == null || typeof target.replacedExerciseName === 'string')
+            )
+                return target as ExerciseLog['target'];
+        } catch {
+            /* An invalid optional plan must not block the rest of the page. */
+        }
+    return undefined;
+}
+
+export async function upsertWorkoutsFromBackend(workouts: WorkoutResponse[]) {
+    db.withTransactionSync(() => {
+        for (const w of workouts) {
+            const id = w.clientId || w.id;
+            if (blocked('workout', id, w.id)) continue;
+            remember('workout', id, w.id);
+            if (db.getFirstSync('SELECT 1 FROM workout_sessions WHERE id=?', id)) continue;
+            const logs = w.logs.map(({ planTarget, ...l }) => ({ ...l, target: readTarget(planTarget) }));
+            insertSession({
+                ...w,
+                id,
+                logs,
+                skipped: readSkipped(w.skippedTargets),
+                averageRPE: w.averageRpe ?? null,
+            });
+        }
+    });
+}
+
+export function saveDraft(session: WorkoutSession | null) {
+    if (session) db.runSync('INSERT OR REPLACE INTO active_draft VALUES(1,?)', JSON.stringify(session));
+    else db.runSync('DELETE FROM active_draft');
+}
+
+export function readDraft(): WorkoutSession | null {
+    const row = db.getFirstSync<{ body: string }>('SELECT body FROM active_draft WHERE slot=1');
+    return row ? JSON.parse(row.body) : null;
+}
+
+const finished = `endTime IS NOT NULL AND EXISTS (
+ SELECT 1 FROM exercise_logs l JOIN workout_sets w ON w.exerciseLogId=l.id
+ WHERE l.sessionId=workout_sessions.id AND w.isCompleted=1
+ AND w.setType IN ('WORKING','DROP') AND (w.reps>0 OR w.metric IS NOT NULL))`;
+
+function localWeek(date: Date) {
+    const start = new Date(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7));
+    const end = new Date(start);
+    end.setDate(start.getDate() + 7);
+    return [start.toISOString(), end.toISOString()];
+}
+
+export async function getWorkoutCount() {
+    return db.getFirstSync<{ n: number }>(`SELECT count(*) n FROM workout_sessions WHERE ${finished}`)?.n ?? 0;
+}
+const inWindow = 'julianday(startTime)>=julianday(?) AND julianday(startTime)<julianday(?)';
+export async function getWeeklyWorkoutCount(date = new Date()) {
+    return (
+        db.getFirstSync<{ n: number }>(
+            `SELECT count(*) n FROM workout_sessions WHERE ${finished} AND ${inWindow}`,
+            localWeek(date),
+        )?.n ?? 0
     );
-    let removed = 0;
-    for (const { startTime } of dupes) {
-        // Keep the first row (MIN rowid), delete the rest
-        await db.runAsync(
-            `DELETE FROM workout_sessions WHERE startTime = ? AND rowid NOT IN (
-                SELECT MIN(rowid) FROM workout_sessions WHERE startTime = ?
-            )`,
-            [startTime, startTime]
-        );
-        removed++;
-    }
-    return removed;
-};
+}
 
-export const upsertWorkoutsFromBackend = async (workouts: WorkoutResponse[]): Promise<void> => {
-    for (const w of workouts) {
-        // Skip workouts the user has explicitly deleted locally
-        const isDeleted = await db.getFirstAsync<{ id: string }>(
-            'SELECT id FROM deleted_workout_ids WHERE id = ?',
-            [w.id]
-        );
-        if (isDeleted) continue;
+export function getRecentExerciseHistory(exerciseId: string, limit = 24, station?: string) {
+    return readSessions(
+        undefined,
+        limit,
+        0,
+        `WHERE EXISTS (
+        SELECT 1 FROM exercise_logs l JOIN workout_sets w ON w.exerciseLogId=l.id
+        WHERE l.sessionId=workout_sessions.id AND l.exerciseId=? AND (? IS NULL OR coalesce(l.station,'')=? COLLATE NOCASE) AND w.isCompleted=1 AND w.setType='WORKING')`,
+        [canonicalId(exerciseId), station == null ? null : station.trim(), station?.trim() ?? ''],
+    );
+}
 
-        const existing = await db.getFirstAsync<{ id: string }>(
-            'SELECT id FROM workout_sessions WHERE id = ? OR startTime = ?',
-            [w.id, w.startTime]
-        );
-        if (existing) {
-            if (existing.id !== w.id) {
-                try {
-                    db.execSync('PRAGMA foreign_keys = OFF;');
-                    await db.runAsync(`UPDATE exercise_logs SET sessionId = ? WHERE sessionId = ?`, [w.id, existing.id]);
-                    await db.runAsync(`UPDATE workout_sessions SET id = ? WHERE id = ?`, [w.id, existing.id]);
-                } finally {
-                    db.execSync('PRAGMA foreign_keys = ON;');
-                }
-            }
-            continue;
-        }
+export function getWorkoutWindow(date: Date) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 34);
+    return readSessions(
+        undefined,
+        -1,
+        0,
+        `WHERE (${inWindow}) OR julianday(startTime)>=julianday(?) OR
+        id IN (SELECT id FROM workout_sessions ORDER BY startTime DESC,id DESC LIMIT 3)`,
+        [...localWeek(date), start.toISOString()],
+    );
+}
+export function getRecentWeek() {
+    const start = new Date();
+    start.setDate(start.getDate() - 7);
+    return readSessions(undefined, -1, 0, `WHERE ${inWindow}`, [
+        start.toISOString(),
+        new Date(Date.now() + 1).toISOString(),
+    ]);
+}
+export async function getWorkoutTotals() {
+    const start = new Date();
+    start.setDate(start.getDate() - 56);
+    return db.getAllAsync<Pick<WorkoutSession, 'startTime' | 'volumeKg'>>(
+        'SELECT startTime, volumeKg FROM workout_sessions WHERE julianday(startTime)>=julianday(?)',
+        [start.toISOString()],
+    );
+}
 
-        await db.runAsync(
-            `INSERT OR IGNORE INTO workout_sessions (id, name, startTime, endTime, volumeKg, bodyweightKg, notes, averageRPE)
-             VALUES (?, ?, ?, ?, ?, NULL, NULL, ?)`,
-            [w.id, w.name, w.startTime, w.endTime, w.volumeKg, w.averageRpe]
-        );
-
-        for (const log of w.logs) {
-            await db.runAsync(
-                `INSERT OR IGNORE INTO exercise_logs (id, sessionId, exerciseId, "order", notes)
-                 VALUES (?, ?, ?, ?, NULL)`,
-                [log.id, w.id, log.exerciseId, log.order]
-            );
-            for (const s of log.sets) {
-                await db.runAsync(
-                    `INSERT OR IGNORE INTO workout_sets (id, exerciseLogId, setNumber, weightKg, reps, rpe, setType, restDurationSeconds, isCompleted)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
-                    [Crypto.randomUUID(), log.id, s.setNumber, s.weightKg, s.reps, s.rpe, s.setType, s.isCompleted ? 1 : 0]
-                );
-            }
-        }
-    }
-};
+export function getExerciseTotals() {
+    return db.getAllAsync<{ exerciseId: string; sets: number; volume: number }>(
+        `SELECT l.exerciseId, count(*) sets, sum(w.weightKg*w.reps) volume
+          FROM workout_sets w JOIN exercise_logs l ON w.exerciseLogId=l.id
+          WHERE w.isCompleted=1 AND w.setType IN ('WORKING','DROP') AND (w.reps>0 OR w.metric IS NOT NULL)
+          AND COALESCE(w.metric,'') NOT LIKE '%"cardio"%'
+          GROUP BY l.exerciseId`,
+    );
+}

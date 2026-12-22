@@ -1,47 +1,44 @@
+import { Colors } from '../src/constants/theme';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { ensureWorkoutReminderArmed } from '../src/services/notifications/workoutReminder';
-import { getWorkoutHistory } from '../src/services/storage/workoutStorage';
+import { Text, View, Pressable, Alert, AppState, Platform } from 'react-native';
 import AppSplashScreen from '../src/components/layout/AppSplashScreen';
 
 SplashScreen.preventAutoHideAsync();
 
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+    handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+        shouldShowBanner: true,
+        shouldShowList: true,
+    }),
 });
 import '../global.css';
-import { initializeDatabase } from '../src/services/storage/database';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { restoreReminders } from '../src/services/notifications/workoutReminder';
+import { cleanupMarker, readClosure, resumeClosures } from '../src/services/storage/accountCleanup';
+import { purgeDeviceData } from '../src/services/storage/deviceVault';
+import db, { clearAllData, selectDatabase, releaseDatabase } from '../src/services/storage/database';
+import { readDraft, saveDraft } from '../src/services/storage/workoutStorage';
+import { useWorkoutStore } from '../src/store/workoutStore';
 import { seedExercises } from '../src/services/storage/exerciseStorage';
-import { runInstructionsMigration } from '../src/services/storage/instructionsMigration';
-import { syncExercisesFromBackend } from '../src/services/api/exerciseApi';
-import { fetchWorkouts } from '../src/services/api/workoutApi';
-import { fetchTemplates } from '../src/services/api/templateApi';
-import { deduplicateWorkouts, upsertWorkoutsFromBackend } from '../src/services/storage/workoutStorage';
-import { fetchBodyWeights } from '../src/services/api/weightApi';
-import { upsertWeightLogsFromBackend } from '../src/services/storage/weightStorage';
-import { upsertTemplatesFromBackend } from '../src/services/storage/templateStorage';
-import { fetchAllRecords } from '../src/services/api/recordsApi';
-import { upsertPersonalRecord } from '../src/services/storage/exerciseStorage';
+import { startSync, syncNow } from '../src/services/sync';
+import { cancelRequests } from '../src/services/api/client';
 import OnboardingModal from '../src/components/layout/OnboardingModal';
-import { useUserStore } from '../src/store/userStore';
+import { useUserStore, restoreProfile } from '../src/store/userStore';
 import { useAuthStore } from '../src/store/authStore';
 import {
-  useFonts,
-  Outfit_300Light,
-  Outfit_400Regular,
-  Outfit_500Medium,
-  Outfit_600SemiBold,
-  Outfit_700Bold,
+    useFonts,
+    Outfit_300Light,
+    Outfit_400Regular,
+    Outfit_500Medium,
+    Outfit_600SemiBold,
+    Outfit_700Bold,
 } from '@expo-google-fonts/outfit';
 
 // Apply Outfit as the default font for all Text components
@@ -49,128 +46,229 @@ import {
 (Text as any).defaultProps.style = [{ fontFamily: 'Outfit_400Regular' }];
 
 export default function RootLayout() {
-  const router = useRouter();
-  const { name, setName } = useUserStore();
-  const { session, isInitialized, initialize } = useAuthStore();
-  const [isDbInitialized, setIsDbInitialized] = useState<boolean>(false);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(false);
+    const { session, isInitialized, initialize, signOut, closure, lockAccount } = useAuthStore();
+    const localReset = useWorkoutStore((s) => s.localReset);
+    const userId = session?.user.id;
+    const [ready, setReady] = useState<string>();
+    const [error, setError] = useState(false);
+    const [profileError, setProfileError] = useState(false);
+    const [skipFont, setSkipFont] = useState(false);
+    const [retry, setRetry] = useState(0);
+    const { name, setName } = useUserStore();
+    const [fontsLoaded, fontError] = useFonts({
+        Outfit_300Light,
+        Outfit_400Regular,
+        Outfit_500Medium,
+        Outfit_600SemiBold,
+        Outfit_700Bold,
+    });
 
-  const [fontsLoaded] = useFonts({
-    Outfit_300Light,
-    Outfit_400Regular,
-    Outfit_500Medium,
-    Outfit_600SemiBold,
-    Outfit_700Bold,
-  });
+    useEffect(() => {
+        let mounted = true;
+        if (!isInitialized)
+            initialize().catch(() => {
+                if (mounted) setError(true);
+            });
+        return () => {
+            mounted = false;
+        };
+    }, [retry, isInitialized, initialize]);
 
-  useEffect(() => {
-    Notifications.requestPermissionsAsync();
-  }, []);
-
-  useEffect(() => {
-    const setupDatabase = async () => {
-      try {
-        initializeDatabase();
-        await seedExercises();
-        // Fetch instructions from free-exercise-db in the background (one-time)
-        runInstructionsMigration().catch(() => {});
-        await initialize();
-        if (!name || name.trim().length === 0) {
-          setShowOnboarding(true);
+    useEffect(() => {
+        const timer = setTimeout(() => setSkipFont(true), 6000);
+        return () => clearTimeout(timer);
+    }, []);
+    useEffect(() => {
+        if (!isInitialized) return;
+        setProfileError(false);
+        setError(false);
+        let cancelled = false;
+        const stop: (() => void)[] = [];
+        async function prepare() {
+            if (userId && closure) await AsyncStorage.setItem(cleanupMarker(userId), closure);
+            const incomplete = await resumeClosures(userId, () => cancelled);
+            if (cancelled) return;
+            if (incomplete)
+                Alert.alert(
+                    'Cihaz temizliği yarım kaldı',
+                    'Uygulamayı yeniden açtığında temizlik tekrar denenecek.',
+                );
+            if (!userId) {
+                setReady('guest');
+                return;
+            }
+            const legacy = (await AsyncStorage.getItem('apex-original-owner')) === userId;
+            const marker = cleanupMarker(userId);
+            const pending = await readClosure(userId);
+            if (cancelled) return;
+            if (!closure && (pending === 'DELETED' || pending === 'PENDING')) {
+                lockAccount(userId, pending);
+                return;
+            }
+            if (closure) {
+                // Only a server receipt or a locked account can enter this branch.
+                selectDatabase(userId, legacy);
+                clearAllData();
+                await purgeDeviceData(userId);
+                if (cancelled) return;
+                if (Platform.OS !== 'web') await Notifications.cancelAllScheduledNotificationsAsync();
+                if (cancelled) return;
+                await signOut();
+                await AsyncStorage.removeItem(marker);
+                Alert.alert(
+                    closure === 'PENDING' ? 'Silme isteğin alındı' : 'Hesabın silindi',
+                    closure === 'PENDING'
+                        ? 'Bu cihaz temizlendi. Sunucu kalan silme adımlarını otomatik olarak yeniden deneyecek.'
+                        : 'Bu cihazdaki hesap kayıtların da temizlendi.',
+                );
+                return;
+            }
+            selectDatabase(userId, legacy);
+            if (Platform.OS !== 'web') restoreReminders().catch(() => {});
+            await seedExercises();
+            if (cancelled) return;
+            const profile = db.getFirstSync<{ value: string }>(
+                "SELECT value FROM app_meta WHERE key='profile'",
+            );
+            if (profile) restoreProfile(profile.value);
+            const activeSession = readDraft();
+            useWorkoutStore.setState({ activeSession, isWorkoutActive: !!activeSession });
+            stop.push(
+                useUserStore.subscribe((state) => {
+                    try {
+                        db.runSync(
+                            "INSERT OR REPLACE INTO app_meta VALUES('profile',?)",
+                            JSON.stringify(state),
+                        );
+                        setProfileError(false);
+                    } catch {
+                        setProfileError(true);
+                    }
+                }),
+            );
+            stop.push(
+                useWorkoutStore.subscribe((state, prior) => {
+                    if (state.activeSession === prior.activeSession) return;
+                    try {
+                        saveDraft(state.activeSession);
+                        if (state.draftError) useWorkoutStore.setState({ draftError: false });
+                    } catch {
+                        useWorkoutStore.setState({ draftError: true });
+                    }
+                }),
+            );
+            stop.push(startSync());
+            const sub = AppState.addEventListener('change', (state) => {
+                if (state === 'active') void syncNow();
+            });
+            stop.push(() => sub.remove());
+            setReady(userId);
         }
-        // Re-arm workout reminder if no pending notification exists
-        getWorkoutHistory().then((sessions) => {
-          const last = sessions[0]?.startTime ?? null;
-          ensureWorkoutReminderArmed(last).catch(() => {});
-        }).catch(() => {});
-      } catch (error) {
-        console.error('Failed to initialize or seed the database:', error);
-      } finally {
-        setIsDbInitialized(true);
-      }
-    };
+        const deadline = setTimeout(() => {
+            if (!cancelled) {
+                cancelled = true;
+                setError(true);
+            }
+        }, 30000);
+        prepare()
+            .catch(() => {
+                if (!cancelled) setError(true);
+            })
+            .finally(() => clearTimeout(deadline));
+        return () => {
+            clearTimeout(deadline);
+            cancelled = true;
+            stop.forEach((unsubscribe) => unsubscribe());
+            cancelRequests();
+            try {
+                if (userId && db) db.runSync("DELETE FROM app_meta WHERE key='reminder'");
+            } catch {
+                /* Continue releasing a damaged database. */
+            }
+            if (userId && Platform.OS !== 'web')
+                Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+            useUserStore.getState().reset();
+            useWorkoutStore.setState({
+                activeSession: null,
+                isWorkoutActive: false,
+                historyRevision: 0,
+                draftError: false,
+            });
+            releaseDatabase();
+            setReady(undefined);
+        };
+    }, [isInitialized, userId, retry, closure, lockAccount, signOut]);
 
-    setupDatabase();
-  }, []);
-
-  // Navigate based on auth state
-  useEffect(() => {
-    if (!isInitialized || !isDbInitialized) return;
-    if (session) {
-      router.replace('/(tabs)' as any);
-    } else {
-      router.replace('/(auth)/login' as any);
-    }
-  }, [session, isInitialized, isDbInitialized]);
-
-  // Sync chain when user logs in: exercises → workouts + templates + records
-  useEffect(() => {
-    if (session?.access_token) {
-      // Clean up any existing duplicates before syncing
-      deduplicateWorkouts().catch(console.error);
-
-      syncExercisesFromBackend(session.access_token)
-        .then(() => Promise.all([
-          fetchWorkouts(0, 500).then((res) => {
-            if (res?.data?.content) return upsertWorkoutsFromBackend(res.data.content);
-          }),
-          fetchTemplates().then((res) => {
-            if (res?.data) return upsertTemplatesFromBackend(res.data);
-          }),
-          fetchBodyWeights().then((res) => {
-            if (res?.data) return upsertWeightLogsFromBackend(res.data);
-          }),
-          fetchAllRecords().then((res) => {
-            if (!res?.data) return;
-            return Promise.all(res.data.map((r) =>
-              upsertPersonalRecord({
-                exerciseId: r.exerciseId,
-                estimatedOneRepMax: r.estimated1rm,
-                maxWeightKg: r.maxWeightKg,
-                repsAtMaxWeight: r.repsAtMaxWeight,
-                maxReps: r.repsAtMaxWeight,
-                weightAtMaxRepsKg: r.maxWeightKg,
-                maxSessionVolumeKg: 0,
-                dateAchieved: new Date().toISOString(),
-              })
-            ));
-          }),
-        ]))
-        .catch(console.error);
-    }
-  }, [session?.user?.id]);
-
-  const handleOnboardingComplete = (userName: string) => {
-    setName(userName);
-    setShowOnboarding(false);
-  };
-
-  const isReady = isDbInitialized && isInitialized && fontsLoaded;
-
-  useEffect(() => {
-    if (isReady) SplashScreen.hideAsync();
-  }, [isReady]);
-
-  if (!fontsLoaded) return null;
-
-  return (
-    <View style={{ flex: 1, backgroundColor: '#1A1A1A' }}>
-      <StatusBar style="light" />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: '#1A1A1A' },
-        }}
-      />
-      <OnboardingModal
-        isVisible={showOnboarding}
-        onComplete={handleOnboardingComplete}
-      />
-      {!isReady && (
-        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
-          <AppSplashScreen />
+    const isReady =
+        !closure && !!(fontsLoaded || fontError || skipFont) && isInitialized && ready === (userId ?? 'guest');
+    useEffect(() => {
+        if (isReady || error) SplashScreen.hideAsync();
+    }, [isReady, error]);
+    if (error)
+        return (
+            <View className="flex-1 bg-canvas items-center justify-center px-6">
+                <Text className="text-ink text-center mb-4">
+                    {closure
+                        ? 'Silme isteğin alındı. Bu cihazın temizliği tamamlanamadı.'
+                        : 'Uygulama başlatılamadı. Kayıtların korunuyor.'}
+                </Text>
+                <Pressable
+                    onPress={() => {
+                        setError(false);
+                        setRetry((n) => n + 1);
+                    }}
+                    className="bg-brand rounded-full px-6 py-4"
+                >
+                    <Text className="text-white">Tekrar dene</Text>
+                </Pressable>
+                {!!userId && !closure && (
+                    <Pressable
+                        onPress={() => signOut().catch(() => Alert.alert('Çıkış yapılamadı.'))}
+                        className="p-4"
+                    >
+                        <Text className="text-ink">Oturumu kapat</Text>
+                    </Pressable>
+                )}
+            </View>
+        );
+    if (!isReady) return <AppSplashScreen />;
+    return (
+        <View style={{ flex: 1, backgroundColor: Colors.canvas }}>
+            <StatusBar style="dark" />
+            {profileError && (
+                <Pressable
+                    className="bg-brand pt-12 pb-3 px-4"
+                    onPress={() => useUserStore.setState({ ...useUserStore.getState() })}
+                >
+                    <Text className="text-white">
+                        Tercihler kaydedilemedi. Cihazda yer açıp tekrar denemek için dokun.
+                    </Text>
+                </Pressable>
+            )}
+            <Stack
+                key={ready + '-' + localReset}
+                screenOptions={{ headerShown: false, contentStyle: { backgroundColor: Colors.canvas } }}
+            >
+                <Stack.Protected guard={!userId}>
+                    <Stack.Screen name="(auth)" />
+                </Stack.Protected>
+                <Stack.Protected guard={!!userId}>
+                    <Stack.Screen name="(tabs)" />
+                    {[
+                        'connected-apps',
+                        'exercise-detail',
+                        'exercises',
+                        'records',
+                        'template',
+                        'featured-plan',
+                        'workout/[sessionId]',
+                        'analyse',
+                    ].map((route) => (
+                        <Stack.Screen key={route} name={route} />
+                    ))}
+                </Stack.Protected>
+            </Stack>
+            <OnboardingModal isVisible={!!userId && !name} onComplete={setName} />
         </View>
-      )}
-    </View>
-  );
+    );
 }

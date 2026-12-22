@@ -1,3 +1,4 @@
+import { Colors } from '../../constants/theme';
 import { useEffect, useState } from 'react';
 import {
     KeyboardAvoidingView,
@@ -19,7 +20,7 @@ interface Props {
     onStart: (name: string, template?: WorkoutTemplate) => void;
 }
 
-const QUICK_PICKS = ['Push Day', 'Pull Day', 'Leg Day', 'Upper Body', 'Full Body'];
+const QUICK_PICKS = ['İtiş', 'Çekiş', 'Bacak', 'Üst vücut', 'Tüm vücut', 'Kardiyo'];
 
 export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props) {
     const [inputValue, setInputValue] = useState<string>('');
@@ -30,7 +31,16 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
 
     useEffect(() => {
         if (!isVisible) return;
-        getAllTemplates().then(setTemplates).catch(() => {});
+        let live = true;
+        setTemplates([]);
+        getAllTemplates()
+            .then((values) => {
+                if (live) setTemplates(values);
+            })
+            .catch(() => {});
+        return () => {
+            live = false;
+        };
     }, [isVisible]);
 
     const handleClose = () => {
@@ -61,7 +71,6 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
     const handleTextChange = (text: string) => {
         setInputValue(text);
         setSelectedPill(null);
-        setSelectedTemplate(null);
     };
 
     const handleTemplatePress = (template: WorkoutTemplate) => {
@@ -83,53 +92,48 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
             <View className="flex-1 justify-end">
                 {/* Backdrop */}
                 <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Kapat"
                     className="absolute inset-0 bg-black/50"
                     onPress={handleClose}
                 />
 
                 {/* Sheet */}
-                <KeyboardAvoidingView
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                >
-                    <View className="bg-[#1A1A1A] rounded-t-3xl pb-10">
+                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+                    <View className="bg-surface rounded-t-3xl pb-10">
                         {/* Handle bar */}
                         <View className="items-center pt-3 pb-2">
-                            <View className="w-10 h-1 rounded-full bg-[#3A3A3C]" />
+                            <View className="w-10 h-1 rounded-full bg-line" />
                         </View>
 
-                        <ScrollView
-                            keyboardShouldPersistTaps="handled"
-                            className="px-5 pt-2"
-                        >
+                        <ScrollView keyboardShouldPersistTaps="handled" className="px-5 pt-2">
                             {/* Header */}
-                            <Text className="text-white text-xl font-outfit-bold mb-1">
-                                Start New Workout
-                            </Text>
-                            <Text className="text-[#8E8E93] text-sm mb-5">
-                                Name your session
-                            </Text>
+                            <Text className="text-ink text-xl font-outfit-bold mb-1">Yeni antrenman</Text>
+                            <Text className="text-muted text-sm mb-5">Bir ad yaz veya aşağıdan seç.</Text>
 
                             {/* Text input */}
                             <TextInput
+                                maxLength={100}
+                                accessibilityLabel="Antrenman adı"
                                 value={inputValue}
                                 onChangeText={handleTextChange}
                                 onFocus={() => setIsFocused(true)}
                                 onBlur={() => setIsFocused(false)}
-                                placeholder="e.g. Push Day"
-                                placeholderTextColor="#8E8E93"
+                                placeholder="Antrenman adı"
+                                placeholderTextColor={Colors.muted}
                                 autoFocus
                                 returnKeyType="done"
                                 onSubmitEditing={handleStart}
-                                className={`bg-[#242424] rounded-xl px-4 py-3.5 text-white text-base mb-5 ${
-                                    isFocused ? 'border border-[#FF6000]' : 'border border-transparent'
+                                className={`bg-soft rounded-xl px-4 py-3.5 text-ink text-base mb-5 ${
+                                    isFocused ? 'border border-brand' : 'border border-transparent'
                                 }`}
                             />
 
-                            {/* My Workout Plans — only if any exist */}
+                            {/* Planlarım — only if any exist */}
                             {templates.length > 0 && (
                                 <View className="mb-5">
-                                    <Text className="text-[#8E8E93] text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
-                                        My Workout Plans
+                                    <Text className="text-muted text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
+                                        Planlarım
                                     </Text>
                                     <ScrollView
                                         horizontal
@@ -141,18 +145,22 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                                             const isSelected = selectedTemplate?.id === template.id;
                                             return (
                                                 <Pressable
+                                                    accessibilityRole="button"
                                                     key={template.id}
+                                                    accessibilityState={{ selected: isSelected }}
+                                                    style={{ minHeight: 48 }}
                                                     onPress={() => handleTemplatePress(template)}
-                                                    className={`bg-[#242424] rounded-xl px-3 py-2.5 active:opacity-80 ${
-                                                        isSelected ? 'border border-[#FF6000]' : 'border border-transparent'
+                                                    className={`bg-soft rounded-xl px-3 py-2.5 active:opacity-80 ${
+                                                        isSelected
+                                                            ? 'border border-brand'
+                                                            : 'border border-transparent'
                                                     }`}
                                                 >
-                                                    <Text className="text-white text-sm font-outfit-bold">
+                                                    <Text className="text-ink text-sm font-outfit-bold">
                                                         {template.name}
                                                     </Text>
-                                                    <Text className="text-[#8E8E93] text-xs mt-0.5">
-                                                        {template.exercises.length} exercise
-                                                        {template.exercises.length !== 1 ? 's' : ''}
+                                                    <Text className="text-muted text-xs mt-0.5">
+                                                        {template.exercises.length} hareket
                                                     </Text>
                                                 </Pressable>
                                             );
@@ -162,27 +170,26 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                             )}
 
                             {/* Quick select */}
-                            <Text className="text-[#8E8E93] text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
-                                Quick Select
+                            <Text className="text-muted text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
+                                Hızlı seçim
                             </Text>
                             <View className="flex-row flex-wrap gap-2 mb-6">
                                 {QUICK_PICKS.map((name) => {
                                     const isSelected = selectedPill === name;
                                     return (
                                         <Pressable
+                                            accessibilityRole="button"
                                             key={name}
+                                            accessibilityState={{ selected: isSelected }}
+                                            style={{ minHeight: 48, justifyContent: 'center' }}
                                             onPress={() => handlePillPress(name)}
                                             className={`rounded-full px-3 py-1.5 active:opacity-80 ${
-                                                isSelected
-                                                    ? 'bg-[#FF6000]/20 border border-[#FF6000]'
-                                                    : 'bg-[#242424]'
+                                                isSelected ? 'bg-tint border border-brand' : 'bg-soft'
                                             }`}
                                         >
                                             <Text
                                                 className={`text-sm font-medium ${
-                                                    isSelected
-                                                        ? 'text-[#FF6000]'
-                                                        : 'text-[#8E8E93]'
+                                                    isSelected ? 'text-brand' : 'text-muted'
                                                 }`}
                                             >
                                                 {name}
@@ -195,24 +202,22 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                             {/* Bottom buttons */}
                             <View className="flex-row gap-3">
                                 <Pressable
+                                    accessibilityRole="button"
                                     onPress={handleClose}
-                                    className="flex-1 bg-[#242424] rounded-full h-[52px] items-center justify-center active:opacity-70"
+                                    className="flex-1 bg-soft rounded-full min-h-[52px] items-center justify-center active:opacity-70"
                                 >
-                                    <Text className="text-white text-base font-outfit-semibold">
-                                        Cancel
-                                    </Text>
+                                    <Text className="text-ink text-base font-outfit-semibold">Vazgeç</Text>
                                 </Pressable>
 
                                 <Pressable
+                                    accessibilityRole="button"
                                     onPress={handleStart}
                                     disabled={!canStart}
-                                    className={`flex-1 bg-[#FF6000] rounded-full h-[52px] items-center justify-center flex-row active:opacity-80 ${
+                                    className={`flex-1 bg-brand rounded-full min-h-[52px] items-center justify-center flex-row active:opacity-80 ${
                                         !canStart ? 'opacity-50' : ''
                                     }`}
                                 >
-                                    <Text className="text-white text-base font-outfit-bold mr-1">
-                                        Start Workout
-                                    </Text>
+                                    <Text className="text-white text-base font-outfit-bold mr-1">Başlat</Text>
                                     <Text className="text-white text-base font-outfit-bold">→</Text>
                                 </Pressable>
                             </View>

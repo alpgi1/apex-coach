@@ -12,8 +12,9 @@ import java.util.UUID;
 
 @Repository
 public interface WorkoutSetRepository extends JpaRepository<WorkoutSet, UUID> {
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths={"exerciseLog.session"})
     List<WorkoutSet> findByExerciseLogExerciseIdAndExerciseLogSessionUser(UUID exerciseId, User user);
 
-    @Query("SELECT ws FROM WorkoutSet ws JOIN FETCH ws.exerciseLog el JOIN FETCH el.exercise WHERE el.session.user = :user")
+    @Query("SELECT ws FROM WorkoutSet ws JOIN FETCH ws.exerciseLog el JOIN FETCH el.exercise JOIN FETCH el.session WHERE el.session.user = :user")
     List<WorkoutSet> findAllWithExerciseByUser(@Param("user") User user);
 }

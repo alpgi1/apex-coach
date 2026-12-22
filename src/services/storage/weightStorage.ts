@@ -1,3 +1,4 @@
+import { captureConflict, enqueue, mapping, remember, versionString, isOlder } from './outbox';
 import * as Crypto from 'expo-crypto';
 import { WeightLog } from '../../types/weight.types';
 import db from './database';
@@ -10,8 +11,10 @@ interface WeightLogRow {
     createdAt: string;
 }
 
-const toDateString = (d = new Date()): string =>
-    d.toISOString().slice(0, 10); // "YYYY-MM-DD"
+export const toDateString = (d = new Date()): string =>
+    [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join(
+        '-',
+    ); // "YYYY-MM-DD"
 
 const rowToLog = (row: WeightLogRow): WeightLog => ({
     id: row.id,
@@ -22,12 +25,10 @@ const rowToLog = (row: WeightLogRow): WeightLog => ({
 });
 
 /** Upsert a weight entry for the given date (defaults to today). */
-export const logWeight = async (
-    weightKg: number,
-    date?: string,
-    notes?: string
-): Promise<WeightLog> => {
+export const logWeight = async (weightKg: number, date?: string, notes?: string): Promise<WeightLog> => {
+    if (!Number.isFinite(weightKg) || weightKg < 1 || weightKg > 500) throw Error('Ölçüm geçersiz.');
     const now = new Date().toISOString();
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
     const entry: WeightLog = {
         id: Crypto.randomUUID(),
         date: date ?? toDateString(),
@@ -36,52 +37,76 @@ export const logWeight = async (
         createdAt: now,
     };
 
-    // INSERT OR REPLACE — UNIQUE constraint on date handles the upsert
-    await db.runAsync(
-        `INSERT OR REPLACE INTO body_weight_logs (id, date, weightKg, notes, createdAt)
-         VALUES (?, ?, ?, ?, ?)`,
-        [entry.id, entry.date, entry.weightKg, entry.notes ?? null, entry.createdAt]
-    );
-
+    db.withTransactionSync(() => {
+        db.runSync(
+            `INSERT OR REPLACE INTO body_weight_logs (id,date,weightKg,notes,createdAt,zone)
+             VALUES (?,?,?,?,?,?)`,
+            [entry.id, entry.date, entry.weightKg, entry.notes ?? null, now, zone],
+        );
+        enqueue('weight', 'create', entry.date, { ...entry, zone });
+    });
     return entry;
 };
 
 /** All entries, newest first. */
 export const getWeightHistory = async (): Promise<WeightLog[]> => {
-    const rows = await db.getAllAsync<WeightLogRow>(
-        `SELECT * FROM body_weight_logs ORDER BY date DESC`
-    );
+    const rows = await db.getAllAsync<WeightLogRow>(`SELECT * FROM body_weight_logs ORDER BY date DESC`);
     return rows.map(rowToLog);
 };
 
 /** Last N days of entries, newest first. */
 export const getWeightHistoryDays = async (days: number): Promise<WeightLog[]> => {
-    const cutoff = toDateString(new Date(Date.now() - days * 86_400_000));
+    const start = new Date();
+    start.setDate(start.getDate() - Math.max(days - 1, 0));
+    const cutoff = toDateString(start);
     const rows = await db.getAllAsync<WeightLogRow>(
         `SELECT * FROM body_weight_logs WHERE date >= ? ORDER BY date DESC`,
-        [cutoff]
+        [cutoff],
     );
     return rows.map(rowToLog);
 };
 
 /** Today's entry, or null if not logged yet. */
 export const getTodayWeight = async (): Promise<WeightLog | null> => {
-    const row = await db.getFirstAsync<WeightLogRow>(
-        `SELECT * FROM body_weight_logs WHERE date = ?`,
-        [toDateString()]
-    );
+    const row = await db.getFirstAsync<WeightLogRow>(`SELECT * FROM body_weight_logs WHERE date = ?`, [
+        toDateString(),
+    ]);
     return row ? rowToLog(row) : null;
 };
 
-/** Sync entries fetched from backend into local SQLite (upsert by date). */
-export const upsertWeightLogsFromBackend = async (
-    logs: { date: string; weightKg: number; notes?: string | null }[]
-): Promise<void> => {
-    for (const l of logs) {
-        await logWeight(l.weightKg, l.date, l.notes ?? undefined);
-    }
+export type RemoteWeight = {
+    id: string;
+    date: string;
+    weightKg: number;
+    notes?: string | null;
+    updatedAt?: string;
+    revision?: number;
+    zone?: string;
 };
-
+export function applyRemoteWeight(l: RemoteWeight) {
+    const previous = mapping('weight', l.date)?.modified;
+    if (isOlder(previous, l)) return;
+    db.runSync(
+        `INSERT INTO body_weight_logs(id,date,weightKg,notes,createdAt,zone) VALUES(?,?,?,?,?,?)
+         ON CONFLICT(date) DO UPDATE SET weightKg=excluded.weightKg,notes=excluded.notes,createdAt=excluded.createdAt,zone=coalesce(excluded.zone,body_weight_logs.zone)`,
+        l.id,
+        l.date,
+        l.weightKg,
+        l.notes ?? null,
+        l.updatedAt ?? l.date,
+        l.zone ?? null,
+    );
+    remember('weight', l.date, l.id, versionString(l));
+}
+export async function upsertWeightLogsFromBackend(logs: RemoteWeight[]) {
+    db.withTransactionSync(() => {
+        for (const l of logs) {
+            if (captureConflict('weight', l.date, l)) continue;
+            if (!db.getFirstSync("SELECT 1 FROM pending WHERE kind='weight' AND localId=?", l.date))
+                applyRemoteWeight(l);
+        }
+    });
+}
 export const deleteWeightLog = async (id: string): Promise<void> => {
     await db.runAsync(`DELETE FROM body_weight_logs WHERE id = ?`, [id]);
 };
@@ -102,5 +127,5 @@ export const buildWeightContextString = async (): Promise<string> => {
     const minW = Math.min(...logs.map((l) => l.weightKg));
     const maxW = Math.max(...logs.map((l) => l.weightKg));
 
-    return `Body weight (last ${logs.length} days): current ${latest}kg, ${direction} ${absDelta}kg. Range: ${minW}–${maxW}kg.`;
+    return `Body weight (${logs.length} entries from ${logs.at(-1)?.date} to ${logs[0].date}): current ${latest}kg, ${direction} ${absDelta}kg. Range: ${minW}–${maxW}kg.`;
 };

@@ -7,6 +7,7 @@ import com.apexcoach.api.entity.enums.EquipmentType;
 import com.apexcoach.api.entity.enums.MuscleGroup;
 import com.apexcoach.api.service.ExerciseService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,5 +46,18 @@ public class ExerciseController {
     ) {
         ExerciseResponse created = exerciseService.createCustom(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.ok(created, "Exercise created"));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<ExerciseResponse> save(@PathVariable UUID id, @Valid @RequestBody CreateExerciseRequest request) {
+        return ApiResponse.ok(exerciseService.putCustom(id, request));
+    }
+
+    public record Feedback(@Positive int version, @NotNull @Pattern(regexp = "guide|media|measurement|missing") String reason) {}
+
+    @PutMapping("/{id}/feedback")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void feedback(@PathVariable UUID id, @Valid @RequestBody Feedback feedback) {
+        exerciseService.feedback(id, feedback.version(), feedback.reason());
     }
 }

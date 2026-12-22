@@ -1,3 +1,13 @@
+import Constants from 'expo-constants';
+import { listApiKeys } from '../../src/services/api/apiKeyApi';
+import { saveAvatar, purgeDeviceData, reconcileDeviceKeys } from '../../src/services/storage/deviceVault';
+import * as Notifications from 'expo-notifications';
+import SyncIssues from '../../src/components/SyncIssues';
+import ReminderSettings from '../../src/components/workout/ReminderSettings';
+import { displayLoad } from '../../src/utils/setEntry';
+import { useSync, syncNow } from '../../src/services/sync';
+import { useWorkoutStore } from '../../src/store/workoutStore';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
@@ -5,6 +15,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import {
     Alert,
+    Platform,
     Image,
     Pressable,
     ScrollView,
@@ -16,14 +27,16 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { clearAllData } from '../../src/services/storage/database';
-import { deleteAccount } from '../../src/services/api/userApi';
+import db, { clearAllData } from '../../src/services/storage/database';
+import { deleteAccount, deletionStatus } from '../../src/services/api/userApi';
 import { calculateStreak, STREAK_MILESTONES, StreakResult } from '../../src/services/storage/streakStorage';
-import { postBodyWeight } from '../../src/services/api/weightApi';
-import { getAllTemplates, deleteTemplate as deleteTemplateLocal } from '../../src/services/storage/templateStorage';
-import { deleteTemplate as deleteTemplateApi } from '../../src/services/api/templateApi';
+
+import {
+    getAllTemplates,
+    deleteTemplate as deleteTemplateLocal,
+} from '../../src/services/storage/templateStorage';
 import { useAuthStore } from '../../src/store/authStore';
-import { getWorkoutHistory } from '../../src/services/storage/workoutStorage';
+import { getWorkoutCount } from '../../src/services/storage/workoutStorage';
 import { getWeightHistoryDays, getTodayWeight, logWeight } from '../../src/services/storage/weightStorage';
 import { useUserStore } from '../../src/store/userStore';
 import { WorkoutTemplate } from '../../src/types/workout.types';
@@ -31,9 +44,30 @@ import { WeightLog } from '../../src/types/weight.types';
 import WeightLineChart from '../../src/components/charts/WeightLineChart';
 
 export default function ProfileScreen() {
-    const { name, weightUnit, targetRIR, profilePhoto, restTimerDuration, autoStartRestTimer, setName, setWeightUnit, setTargetRIR, setProfilePhoto, setRestTimerDuration, setAutoStartRestTimer } =
-        useUserStore();
-    const { signOut } = useAuthStore();
+    const {
+        name,
+        weightUnit,
+        targetRIR,
+        profilePhoto,
+        restTimerDuration,
+        autoStartRestTimer,
+        setName,
+        setWeightUnit,
+        setTargetRIR,
+        setProfilePhoto,
+        setRestTimerDuration,
+        setAutoStartRestTimer,
+    } = useUserStore();
+    const { signOut, session, lockAccount } = useAuthStore();
+    const account = session?.user.id;
+    const currentDb = db;
+    const current = () => !!account && currentDb === db && account === useAuthStore.getState().session?.user.id;
+    const changing = useRef(false);
+    const [processing, setProcessing] = useState(false);
+    const [favorites, setFavorites] = useState(0);
+    const dirtyWeight = useRef(false);
+    const weightUnitAtEdit = useRef(weightUnit);
+    const sync = useSync();
 
     const router = useRouter();
     const [isEditingName, setIsEditingName] = useState<boolean>(false);
@@ -48,8 +82,8 @@ export default function ProfileScreen() {
 
     useFocusEffect(
         useCallback(() => {
-            getWorkoutHistory()
-                .then((h) => setTotalWorkouts(h.length))
+            getWorkoutCount()
+                .then(setTotalWorkouts)
                 .catch(() => setTotalWorkouts(0));
             getAllTemplates()
                 .then((t) => setTemplates(t))
@@ -57,21 +91,54 @@ export default function ProfileScreen() {
             getWeightHistoryDays(90)
                 .then((w) => setWeightHistory(w))
                 .catch(() => setWeightHistory([]));
-            getTodayWeight()
-                .then((w) => { if (w) setDraftWeight(String(w.weightKg)); })
-                .catch(() => {});
+            try {
+                setFavorites(
+                    db.getFirstSync<{ n: number }>(
+                        'SELECT COUNT(*) n FROM exercises WHERE favorite=1 AND archived=0',
+                    )?.n ?? 0,
+                );
+            } catch {
+                setFavorites(0);
+            }
             calculateStreak()
                 .then((s) => setStreak(s))
                 .catch(() => {});
-        }, [])
+        }, [weightUnit, sync.last]),
+    );
+
+    useFocusEffect(
+        useCallback(() => {
+            let mounted = true;
+            if (weightUnitAtEdit.current !== weightUnit) {
+                dirtyWeight.current = false;
+                weightUnitAtEdit.current = weightUnit;
+            }
+            getTodayWeight()
+                .then((w) => {
+                    if (mounted && !dirtyWeight.current)
+                        setDraftWeight(w ? displayLoad(w.weightKg, weightUnit, 2) : '');
+                })
+                .catch(() => {});
+            return () => {
+                mounted = false;
+            };
+        }, [weightUnit, sync.last]),
     );
 
     const handleLogWeight = async () => {
-        const kg = parseFloat(draftWeight.replace(',', '.'));
-        if (isNaN(kg) || kg <= 0 || kg > 500) return;
-        const today = new Date().toISOString().slice(0, 10);
-        await logWeight(kg, today).catch(() => {});
-        postBodyWeight(today, kg).catch(() => {});   // fire-and-forget
+        if (!/^\d+([.,]\d{1,3})?$/.test(draftWeight.trim())) return Alert.alert('Ölçümü kontrol et.');
+        const kg = Number(
+            (Number(draftWeight.replace(',', '.')) * (weightUnit === 'KG' ? 1 : 0.45359237)).toFixed(2),
+        );
+        if (isNaN(kg) || kg <= 0 || kg > 500) return Alert.alert('Ölçümü kontrol et.');
+        try {
+            await logWeight(kg);
+            if (!current()) return;
+            dirtyWeight.current = false;
+        } catch {
+            Alert.alert('Ölçüm kaydedilemedi.');
+            return;
+        }
         const updated = await getWeightHistoryDays(90).catch(() => []);
         setWeightHistory(updated);
     };
@@ -88,110 +155,192 @@ export default function ProfileScreen() {
         setIsEditingName(false);
     };
 
-    const handleDeleteTemplate = (id: string) => {
-        Alert.alert(
-            'Delete Template',
-            'Are you sure you want to delete this template?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Delete',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await deleteTemplateLocal(id).catch(() => {});
-                        setTemplates((prev) => prev.filter((t) => t.id !== id));
-                        deleteTemplateApi(id).catch(() => {});
-                    },
+    const handleDeleteTemplate = ({ id, updatedAt }: WorkoutTemplate) => {
+        Alert.alert('Planı sil', 'Bu plan silinsin mi?', [
+            { text: 'Vazgeç', style: 'cancel' },
+            {
+                text: 'Sil',
+                style: 'destructive',
+                onPress: async () => {
+                    try {
+                        if (!current()) return;
+                        await deleteTemplateLocal(id, updatedAt);
+                    } catch (error) {
+                        if (!current()) return;
+                        if (error instanceof Error && error.message.includes('Plan değişti')) {
+                            Alert.alert('Plan değişti', 'Son sürümü kontrol edip tekrar dene.');
+                            getAllTemplates()
+                                .then(setTemplates)
+                                .catch(() => {});
+                        } else Alert.alert('Plan silinemedi.');
+                        return;
+                    }
+                    setTemplates((prev) => prev.filter((t) => t.id !== id));
                 },
-            ]
-        );
+            },
+        ]);
     };
 
     const handlePickPhoto = async () => {
-        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!permission.granted) return;
+        if (!account || changing.current) return;
+        try {
+            const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (!permission.granted) return Alert.alert('Fotoğraf seçmek için galeri izni gerekiyor.');
+            if (!current()) return;
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                aspect: [1, 1],
+                quality: 0.8,
+            });
+            if (result.canceled || !current() || changing.current) return;
+            const uri = await saveAvatar(account, result.assets[0].uri);
+            if (current() && !changing.current) setProfilePhoto(uri);
+        } catch {
+            Alert.alert('Fotoğraf kaydedilemedi.');
+        }
+    };
 
-        const result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ['images'],
-            allowsEditing: true,
-            aspect: [1, 1],
-            quality: 0.8,
-        });
-
-        if (!result.canceled) {
-            setProfilePhoto(result.assets[0].uri);
+    const destructive = async (task: () => Promise<void>) => {
+        if (!current() || changing.current) return;
+        changing.current = true;
+        setProcessing(true);
+        try {
+            await task();
+        } catch {
+            if (current())
+                Alert.alert(
+                    'İşlem tamamlanamadı',
+                    'Bağlantını ve cihazda boş yer olduğunu kontrol edip tekrar dene.',
+                );
+        } finally {
+            changing.current = false;
+            setProcessing(false);
         }
     };
 
     const handleSignOut = () => {
         Alert.alert(
-            'Sign Out',
-            'Are you sure you want to sign out?',
+            'Çıkış yap',
+            sync.pending
+                ? `${sync.pending} işlem telefonda bekliyor. Aynı hesapla giriş yaptığında devam edecek.`
+                : 'Bu cihazdan çıkış yapılsın mı?',
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: 'Vazgeç', style: 'cancel' },
                 {
-                    text: 'Sign Out',
+                    text: 'Çıkış yap',
                     style: 'destructive',
-                    onPress: () => signOut(),
+                    onPress: () => destructive(signOut),
                 },
-            ]
+            ],
         );
     };
 
     const handleClearData = () => {
         Alert.alert(
-            'Clear All Data',
-            'This will permanently delete all your workouts and reset your profile. This cannot be undone.',
+            'Yerel kopyayı temizle',
+            'Bu hesap için cihazdaki sohbetler, tercihler, fotoğraf ve anahtar kopyaları silinir. Sunucu kayıtları yeniden indirilebilir. Bağlı uygulamaların yetkisi devam eder.',
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: 'Vazgeç', style: 'cancel' },
                 {
-                    text: 'Clear Everything',
+                    text: 'Yerel kopyayı sil',
                     style: 'destructive',
-                    onPress: () => {
-                        clearAllData();
-                        useUserStore.getState().reset();
-                        setTotalWorkouts(0);
-                        setTemplates([]);
-                    },
+                    onPress: () =>
+                        destructive(async () => {
+                            if (!account) return;
+                            const blocked = () =>
+                                !current() ||
+                                db.getFirstSync('SELECT 1 FROM pending LIMIT 1') ||
+                                db.getFirstSync('SELECT 1 FROM conflicts LIMIT 1') ||
+                                useSync.getState().busy ||
+                                useWorkoutStore.getState().activeSession;
+                            if (blocked())
+                                return Alert.alert(
+                                    'Önce açık seansı bitir, çakışmaları çöz ve bekleyen kayıtları eşitle.',
+                                );
+                            // Commit the guarded SQLite clear synchronously, before another sync can start.
+                            clearAllData();
+                            useSync.setState({ pending: 0, failed: false, last: '', status: '' });
+                            useUserStore.getState().reset();
+                            useWorkoutStore.setState((state) => ({
+                                historyRevision: state.historyRevision + 1,
+                                localReset: state.localReset + 1,
+                            }));
+                            try {
+                                if (Platform.OS !== 'web')
+                                    await Notifications.cancelAllScheduledNotificationsAsync();
+                                await purgeDeviceData(account);
+                                if (current()) Alert.alert('Bu cihazdaki kopya temizlendi.');
+                            } catch {
+                                if (current())
+                                    Alert.alert(
+                                        'Cihaz temizliği eksik kaldı',
+                                        'Bazı anahtarlar, bildirimler veya fotoğraflar kalmış olabilir. Yeniden temizlemeyi dene.',
+                                    );
+                            }
+                        }),
                 },
-            ]
+            ],
         );
     };
 
     const handleDeleteAccount = () => {
         Alert.alert(
-            'Delete Account',
-            'This will permanently delete your account and all your data. This action cannot be undone.',
+            'Hesabı sil',
+            'Hesabın ve sunucu kayıtların kalıcı olarak silinecek. Bu işlem geri alınamaz.',
             [
-                { text: 'Cancel', style: 'cancel' },
+                { text: 'Vazgeç', style: 'cancel' },
                 {
-                    text: 'Delete Account',
+                    text: 'Hesabı sil',
                     style: 'destructive',
                     onPress: () => {
                         Alert.alert(
-                            'Are you absolutely sure?',
-                            'All your workouts, plans, and progress will be lost forever.',
+                            'Kalıcı olarak silinsin mi?',
+                            'Tüm antrenmanlar, planlar ve ilerleme kayıtları silinecek.',
                             [
-                                { text: 'Cancel', style: 'cancel' },
+                                { text: 'Vazgeç', style: 'cancel' },
                                 {
-                                    text: 'Yes, Delete Everything',
+                                    text: 'Evet, hesabı ve kayıtları sil',
                                     style: 'destructive',
-                                    onPress: async () => {
-                                        try {
-                                            await deleteAccount();
-                                        } catch {
-                                            // Backend deletion failed — still clear local data and sign out
-                                        } finally {
-                                            clearAllData();
-                                            await signOut();
-                                        }
-                                    },
+                                    onPress: () =>
+                                        destructive(async () => {
+                                            if (!account) return;
+                                            // Older versions stored keys by server ID only.
+                                            try {
+                                                const keys = (await listApiKeys()).data;
+                                                if (!current()) return;
+                                                await reconcileDeviceKeys(account, keys);
+                                            } catch {
+                                                /* Deletion is still allowed if listing keys fails. */
+                                            }
+                                            if (!current()) return;
+                                            try {
+                                                const state = await deleteAccount();
+                                                lockAccount(account, state);
+                                            } catch {
+                                                if (!current()) return;
+                                                try {
+                                                    const { state } = await deletionStatus();
+                                                    if (state !== 'ACTIVE') {
+                                                        lockAccount(account, state);
+                                                        return;
+                                                    }
+                                                } catch {
+                                                    /* Only clear on a receipt. */
+                                                }
+                                                if (current())
+                                                    Alert.alert(
+                                                        'Silme doğrulanamadı',
+                                                        'Yerel kayıtların korunuyor. Bağlantını kontrol edip yeniden dene.',
+                                                    );
+                                            }
+                                        }),
                                 },
-                            ]
+                            ],
                         );
                     },
                 },
-            ]
+            ],
         );
     };
 
@@ -201,18 +350,15 @@ export default function ProfileScreen() {
             <AnimatedBackground />
 
             {/* ── CONTENT ───────────────────────────────────── */}
-            <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
-                <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={styles.scrollContent}
-                >
+            <SafeAreaView edges={['top']} style={{ flex: 1 }}>
+                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                     {/* ── AVATAR + NAME ─────────────────────── */}
                     <View className="items-center pt-6 pb-8">
                         <Pressable onPress={handlePickPhoto} style={styles.avatar}>
                             {profilePhoto ? (
                                 <Image source={{ uri: profilePhoto }} style={styles.avatarImg} />
                             ) : (
-                                <Ionicons name="person" size={40} color="rgba(255,255,255,0.5)" />
+                                <Ionicons name="person" size={40} color={Colors.muted} />
                             )}
                             <View style={styles.cameraOverlay}>
                                 <Ionicons name="camera" size={12} color="white" />
@@ -227,14 +373,14 @@ export default function ProfileScreen() {
                                     onChangeText={setDraftName}
                                     onSubmitEditing={handleConfirmName}
                                     returnKeyType="done"
-                                    placeholder="Your name"
-                                    placeholderTextColor="rgba(255,255,255,0.3)"
+                                    placeholder="Adın"
+                                    placeholderTextColor={Colors.muted}
                                     style={styles.nameInput}
                                     autoFocus
                                 />
                                 <Pressable
                                     onPress={handleConfirmName}
-                                    className="w-8 h-8 rounded-full bg-[#FF6000] items-center justify-center active:opacity-70"
+                                    className="w-8 h-8 rounded-full bg-brand items-center justify-center active:opacity-70"
                                 >
                                     <Ionicons name="checkmark" size={16} color="white" />
                                 </Pressable>
@@ -242,20 +388,38 @@ export default function ProfileScreen() {
                         ) : (
                             <Pressable onPress={handleStartEdit} style={styles.nameRow}>
                                 <Text style={styles.nameText}>{name || 'Lifter'}</Text>
-                                <Ionicons name="pencil" size={14} color="rgba(255,255,255,0.4)" style={{ marginLeft: 6 }} />
+                                <Ionicons
+                                    name="pencil"
+                                    size={14}
+                                    color={Colors.muted}
+                                    style={{ marginLeft: 6 }}
+                                />
                             </Pressable>
                         )}
-                        <Text style={styles.nameSub}>Tap name to edit</Text>
+                        <Text style={styles.nameSub}>Düzenlemek için adına dokun</Text>
                     </View>
 
+                    <Pressable style={[styles.card, { marginBottom: 16 }]} onPress={syncNow}>
+                        <Text style={styles.rowLabel}>
+                            {sync.busy ? 'Eşitleniyor…' : sync.failed ? 'Tekrar eşitle' : 'Şimdi eşitle'} ·{' '}
+                            {sync.pending} bekleyen
+                        </Text>
+                        <Text style={styles.rowMuted}>
+                            Son güncelleme{' '}
+                            {sync.last ? new Date(sync.last).toLocaleString('tr-TR') : 'henüz yok'}
+                        </Text>
+                    </Pressable>
+                    <SyncIssues />
                     {/* ── PREFERENCES ───────────────────────── */}
                     <View style={styles.card} className="mb-4">
-                        <Text style={styles.sectionLabel} className="mb-3">Preferences</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            Tercihler
+                        </Text>
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="barbell-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Weight Unit</Text>
+                                <Ionicons name="barbell-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Ağırlık birimi</Text>
                             </View>
                             <View className="flex-row gap-2">
                                 {(['KG', 'LBS'] as const).map((unit) => (
@@ -267,10 +431,14 @@ export default function ProfileScreen() {
                                             weightUnit === unit ? styles.pillActive : styles.pillInactive,
                                         ]}
                                     >
-                                        <Text style={[
-                                            styles.pillText,
-                                            weightUnit === unit ? styles.pillTextActive : styles.pillTextInactive,
-                                        ]}>
+                                        <Text
+                                            style={[
+                                                styles.pillText,
+                                                weightUnit === unit
+                                                    ? styles.pillTextActive
+                                                    : styles.pillTextInactive,
+                                            ]}
+                                        >
                                             {unit}
                                         </Text>
                                     </Pressable>
@@ -280,8 +448,8 @@ export default function ProfileScreen() {
 
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="flame-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Target RIR</Text>
+                                <Ionicons name="flame-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Hedef RIR</Text>
                             </View>
                             <View className="flex-row items-center gap-3">
                                 <Pressable
@@ -302,8 +470,8 @@ export default function ProfileScreen() {
 
                         <View style={styles.divider} className="py-3">
                             <View className="flex-row items-center gap-3 mb-2.5">
-                                <Ionicons name="timer-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Rest Timer</Text>
+                                <Ionicons name="timer-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Dinlenme</Text>
                             </View>
                             <View className="flex-row gap-2">
                                 {([60, 90, 120, 180] as const).map((sec) => (
@@ -316,10 +484,14 @@ export default function ProfileScreen() {
                                             restTimerDuration === sec ? styles.pillActive : styles.pillInactive,
                                         ]}
                                     >
-                                        <Text style={[
-                                            styles.pillText,
-                                            restTimerDuration === sec ? styles.pillTextActive : styles.pillTextInactive,
-                                        ]}>
+                                        <Text
+                                            style={[
+                                                styles.pillText,
+                                                restTimerDuration === sec
+                                                    ? styles.pillTextActive
+                                                    : styles.pillTextInactive,
+                                            ]}
+                                        >
                                             {sec < 120 ? `${sec}s` : `${sec / 60}m`}
                                         </Text>
                                     </Pressable>
@@ -329,21 +501,26 @@ export default function ProfileScreen() {
 
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="play-circle-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Auto-Start Rest</Text>
+                                <Ionicons name="play-circle-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Sayacı otomatik başlat</Text>
                             </View>
                             <Switch
                                 value={autoStartRestTimer}
                                 onValueChange={setAutoStartRestTimer}
-                                trackColor={{ false: 'rgba(255,255,255,0.1)', true: '#FF6000' }}
+                                trackColor={{ false: Colors.muted, true: Colors.brand }}
                                 thumbColor="white"
                             />
                         </View>
                     </View>
 
+                    <View style={styles.card} className="mb-4">
+                        <ReminderSettings />
+                    </View>
                     {/* ── YOUR STATS ────────────────────────── */}
                     <View style={styles.card} className="mb-4">
-                        <Text style={styles.sectionLabel} className="mb-3">Your Stats</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            İstatistiklerin
+                        </Text>
 
                         <Pressable
                             onPress={() => router.push('/records')}
@@ -352,57 +529,69 @@ export default function ProfileScreen() {
                         >
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="trophy-outline" size={20} color="#FFD60A" />
-                                <Text style={styles.rowLabel}>Personal Records</Text>
+                                <Text style={styles.rowLabel}>Kişisel rekorlar</Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.4)" />
+                            <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                         </Pressable>
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="calendar-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Total Workouts</Text>
+                                <Ionicons name="calendar-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Toplam antrenman</Text>
                             </View>
                             <Text style={styles.rowValue}>{totalWorkouts}</Text>
                         </View>
 
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="star-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Favorite Exercise</Text>
+                                <Ionicons name="star-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Favori hareketler</Text>
                             </View>
-                            <Text style={styles.rowMuted}>Coming soon</Text>
+                            <Text style={styles.rowMuted}>{favorites}</Text>
                         </View>
                     </View>
 
                     {/* ── ACHIEVEMENTS ──────────────────────── */}
                     <View style={styles.card} className="mb-4">
-                        <Text style={styles.sectionLabel} className="mb-1">Achievements</Text>
+                        <Text style={styles.sectionLabel} className="mb-1">
+                            Başarılar
+                        </Text>
                         {streak && (
                             <Text style={[styles.rowMuted, { fontSize: 12, marginBottom: 12 }]}>
-                                {streak.currentStreak}w current · {streak.longestStreak}w best
+                                Güncel {streak.currentStreak} hafta · En iyi {streak.longestStreak} hafta
                             </Text>
                         )}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
                             {STREAK_MILESTONES.map((m) => {
-                                const earned = (streak?.earnedMilestones ?? []).some(e => e.weeks === m.weeks);
+                                const earned = (streak?.earnedMilestones ?? []).some(
+                                    (e) => e.weeks === m.weeks,
+                                );
                                 return (
                                     <View
                                         key={m.weeks}
                                         style={[
                                             styles.badge,
                                             earned
-                                                ? { borderColor: `${m.color}60`, backgroundColor: `${m.color}12` }
+                                                ? {
+                                                      borderColor: `${m.color}60`,
+                                                      backgroundColor: `${m.color}12`,
+                                                  }
                                                 : styles.badgeLocked,
                                         ]}
                                     >
                                         <Text style={{ fontSize: 22, opacity: earned ? 1 : 0.25 }}>
                                             {m.emoji}
                                         </Text>
-                                        <Text style={[styles.badgeLabel, { color: earned ? m.color : 'rgba(255,255,255,0.25)' }]}>
+                                        <Text
+                                            style={[
+                                                styles.badgeLabel,
+                                                { color: earned ? m.color : Colors.muted },
+                                            ]}
+                                        >
                                             {m.label}
                                         </Text>
-                                        <Text style={[styles.badgeWeeks, { color: earned ? 'rgba(255,255,255,0.5)' : 'rgba(255,255,255,0.2)' }]}>
-                                            {m.weeks}w
+                                        <Text style={[styles.badgeWeeks, { color: Colors.muted }]}>
+                                            {m.weeks} hf
                                         </Text>
                                     </View>
                                 );
@@ -412,20 +601,25 @@ export default function ProfileScreen() {
 
                     {/* ── BODY WEIGHT ───────────────────────── */}
                     <View style={styles.card} className="mb-4">
-                        <Text style={styles.sectionLabel} className="mb-3">Body Weight</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            Vücut ağırlığı
+                        </Text>
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="scale-outline" size={20} color="rgba(255,255,255,0.5)" />
+                                <Ionicons name="scale-outline" size={20} color={Colors.muted} />
                                 <TextInput
                                     value={draftWeight}
-                                    onChangeText={setDraftWeight}
+                                    onChangeText={(v) => {
+                                        dirtyWeight.current = true;
+                                        setDraftWeight(v);
+                                    }}
                                     onSubmitEditing={handleLogWeight}
-                                    placeholder="kg"
-                                    placeholderTextColor="rgba(255,255,255,0.3)"
+                                    placeholder={weightUnit === 'KG' ? 'kg' : 'lb'}
+                                    placeholderTextColor={Colors.muted}
                                     keyboardType="decimal-pad"
                                     returnKeyType="done"
-                                    style={{ color: 'white', fontSize: 16, minWidth: 60 }}
+                                    style={{ color: Colors.ink, fontSize: 16, minWidth: 60 }}
                                 />
                             </View>
                             <Pressable
@@ -433,26 +627,27 @@ export default function ProfileScreen() {
                                 style={[styles.pill, styles.pillActive]}
                                 className="active:opacity-70"
                             >
-                                <Text style={[styles.pillText, styles.pillTextActive]}>Log</Text>
+                                <Text style={[styles.pillText, styles.pillTextActive]}>Kaydet</Text>
                             </Pressable>
                         </View>
 
                         {weightHistory.length >= 2 ? (
                             <View className="mt-3">
-                                <WeightLineChart
-                                    data={[...weightHistory].reverse()}
-                                />
+                                <WeightLineChart data={[...weightHistory].reverse()} />
                             </View>
                         ) : weightHistory.length === 1 ? (
                             <Text style={styles.rowMuted} className="py-3 text-center text-xs">
-                                Log again tomorrow to see your trend chart
+                                Grafik için iki farklı günün kaydı gerekir.
                             </Text>
                         ) : null}
 
                         {weightHistory.length > 0 && (
                             <View className="flex-row items-center justify-between pt-3">
-                                <Text style={styles.rowMuted}>Last logged</Text>
-                                <Text style={styles.rowValue}>{weightHistory[0].weightKg} kg</Text>
+                                <Text style={styles.rowMuted}>Son kayıt</Text>
+                                <Text style={styles.rowValue}>
+                                    {displayLoad(weightHistory[0].weightKg, weightUnit, 2)}{' '}
+                                    {weightUnit === 'KG' ? 'kg' : 'lb'}
+                                </Text>
                             </View>
                         )}
                     </View>
@@ -460,13 +655,13 @@ export default function ProfileScreen() {
                     {/* ── MY TEMPLATES ──────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <View className="flex-row items-center justify-between mb-3">
-                            <Text style={styles.sectionLabel}>My Workout Plans</Text>
+                            <Text style={styles.sectionLabel}>Planlarım</Text>
                             <Pressable
                                 onPress={() => router.push('/template/create')}
                                 className="flex-row items-center gap-1 active:opacity-70"
                             >
-                                <Ionicons name="add" size={16} color="#FF6000" />
-                                <Text className="text-[#FF6000] text-sm font-outfit-semibold">New</Text>
+                                <Ionicons name="add" size={16} color={Colors.brand} />
+                                <Text className="text-brand text-sm font-outfit-semibold">Yeni</Text>
                             </Pressable>
                         </View>
 
@@ -494,10 +689,10 @@ export default function ProfileScreen() {
                                         </Text>
                                     </Pressable>
                                     <Pressable
-                                        onPress={() => handleDeleteTemplate(template.id)}
+                                        onPress={() => handleDeleteTemplate(template)}
                                         className="w-8 h-8 items-center justify-center active:opacity-70"
                                     >
-                                        <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+                                        <Ionicons name="trash-outline" size={18} color={Colors.negative} />
                                     </Pressable>
                                 </View>
                             ))
@@ -506,7 +701,9 @@ export default function ProfileScreen() {
 
                     {/* ── APP INFO ─────────────────────────── */}
                     <View style={styles.card} className="mb-4">
-                        <Text style={styles.sectionLabel} className="mb-3">App</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            Uygulama
+                        </Text>
 
                         <Pressable
                             onPress={() => router.push('/connected-apps' as never)}
@@ -514,23 +711,23 @@ export default function ProfileScreen() {
                             className="flex-row items-center justify-between py-3 active:opacity-70"
                         >
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="link-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Connected Apps</Text>
+                                <Ionicons name="link-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Bağlı uygulamalar</Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.4)" />
+                            <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                         </Pressable>
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="information-circle-outline" size={20} color="rgba(255,255,255,0.5)" />
-                                <Text style={styles.rowLabel}>Version</Text>
+                                <Ionicons name="information-circle-outline" size={20} color={Colors.muted} />
+                                <Text style={styles.rowLabel}>Sürüm</Text>
                             </View>
-                            <Text style={styles.rowMuted}>1.0.0</Text>
+                            <Text style={styles.rowMuted}>{Constants.expoConfig?.version ?? '—'}</Text>
                         </View>
 
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="heart-outline" size={20} color="rgba(255,255,255,0.5)" />
+                                <Ionicons name="heart-outline" size={20} color={Colors.muted} />
                                 <Text style={styles.rowLabel}>Made by Alpgiray</Text>
                             </View>
                         </View>
@@ -538,43 +735,54 @@ export default function ProfileScreen() {
 
                     {/* ── DANGER ZONE ───────────────────────── */}
                     <View style={styles.card}>
-                        <Text style={styles.sectionLabel} className="mb-3">Danger Zone</Text>
+                        <Text style={styles.sectionLabel} className="mb-3">
+                            {processing ? 'İşlem sürüyor…' : 'Hesap ve veriler'}
+                        </Text>
                         <Pressable
+                            disabled={processing}
                             onPress={handleSignOut}
                             style={styles.divider}
                             className="flex-row items-center justify-between py-3 active:opacity-70"
                         >
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="log-out-outline" size={20} color="#FF3B30" />
-                                <Text style={styles.dangerText}>Sign Out</Text>
+                                <Ionicons name="log-out-outline" size={20} color={Colors.negative} />
+                                <Text style={styles.dangerText}>Çıkış yap</Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="#FF3B30" />
+                            <Ionicons name="chevron-forward" size={18} color={Colors.negative} />
                         </Pressable>
                         <Pressable
+                            disabled={processing}
                             onPress={handleClearData}
                             style={styles.divider}
                             className="flex-row items-center justify-between py-3 active:opacity-70"
                         >
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="trash-outline" size={20} color="#FF3B30" />
-                                <Text style={styles.dangerText}>Clear All Data</Text>
+                                <Ionicons name="trash-outline" size={20} color={Colors.negative} />
+                                <Text style={styles.dangerText}>Yerel kopyayı temizle</Text>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="#FF3B30" />
+                            <Ionicons name="chevron-forward" size={18} color={Colors.negative} />
                         </Pressable>
                         <Pressable
+                            disabled={processing}
                             onPress={handleDeleteAccount}
                             className="flex-row items-center justify-between py-3 active:opacity-70"
                         >
                             <View className="flex-row items-center gap-3">
-                                <Ionicons name="person-remove-outline" size={20} color="#FF3B30" />
+                                <Ionicons name="person-remove-outline" size={20} color={Colors.negative} />
                                 <View>
-                                    <Text style={styles.dangerText}>Delete Account</Text>
-                                    <Text style={{ color: 'rgba(255,59,48,0.5)', fontSize: 11, fontFamily: 'Outfit_400Regular' }}>
-                                        Permanently removes all data
+                                    <Text style={styles.dangerText}>Hesabı sil</Text>
+                                    <Text
+                                        style={{
+                                            color: 'rgba(255,59,48,0.5)',
+                                            fontSize: 11,
+                                            fontFamily: 'Outfit_400Regular',
+                                        }}
+                                    >
+                                        Hesabın ve tüm kayıtların kalıcı olarak silinir.
                                     </Text>
                                 </View>
                             </View>
-                            <Ionicons name="chevron-forward" size={18} color="#FF3B30" />
+                            <Ionicons name="chevron-forward" size={18} color={Colors.negative} />
                         </Pressable>
                     </View>
                 </ScrollView>
@@ -586,7 +794,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
     root: {
         flex: 1,
-        backgroundColor: '#0A0A0A',
+        backgroundColor: Colors.canvas,
     },
     scrollContent: {
         paddingHorizontal: 16,
@@ -597,12 +805,12 @@ const styles = StyleSheet.create({
         width: 88,
         height: 88,
         borderRadius: 44,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: Colors.soft,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden',
         borderWidth: 2,
-        borderColor: 'rgba(255,255,255,0.2)',
+        borderColor: Colors.line,
     },
     avatarImg: {
         width: 88,
@@ -620,11 +828,11 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     nameInput: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 20,
         fontWeight: 'bold',
         borderBottomWidth: 1,
-        borderBottomColor: '#FF6000',
+        borderBottomColor: Colors.brand,
         paddingBottom: 4,
         minWidth: 120,
         textAlign: 'center',
@@ -635,26 +843,26 @@ const styles = StyleSheet.create({
         marginTop: 14,
     },
     nameText: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 24,
         fontWeight: 'bold',
     },
     nameSub: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 12,
         marginTop: 4,
     },
     /* cards */
     card: {
-        backgroundColor: 'rgba(255,255,255,0.07)',
+        backgroundColor: Colors.surface,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: Colors.line,
         borderRadius: 16,
         paddingHorizontal: 16,
         paddingVertical: 12,
     },
     sectionLabel: {
-        color: 'rgba(255,255,255,0.4)',
+        color: Colors.muted,
         fontSize: 11,
         fontWeight: '600',
         textTransform: 'uppercase',
@@ -662,31 +870,31 @@ const styles = StyleSheet.create({
     },
     divider: {
         borderBottomWidth: StyleSheet.hairlineWidth,
-        borderBottomColor: 'rgba(255,255,255,0.1)',
+        borderBottomColor: Colors.line,
     },
     topDivider: {
         borderTopWidth: StyleSheet.hairlineWidth,
-        borderTopColor: 'rgba(255,255,255,0.1)',
+        borderTopColor: Colors.line,
     },
     rowLabel: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 16,
     },
     rowValue: {
-        color: 'white',
+        color: Colors.ink,
         fontWeight: 'bold',
         fontSize: 16,
     },
     rowMuted: {
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
         fontSize: 14,
     },
     emptyText: {
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
         fontSize: 14,
     },
     dangerText: {
-        color: '#FF3B30',
+        color: Colors.negative,
         fontSize: 16,
         fontWeight: '600',
     },
@@ -697,10 +905,10 @@ const styles = StyleSheet.create({
         borderRadius: 999,
     },
     pillActive: {
-        backgroundColor: '#FF6000',
+        backgroundColor: Colors.brand,
     },
     pillInactive: {
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: Colors.soft,
     },
     pillText: {
         fontSize: 14,
@@ -710,23 +918,23 @@ const styles = StyleSheet.create({
         color: 'white',
     },
     pillTextInactive: {
-        color: 'rgba(255,255,255,0.5)',
+        color: Colors.muted,
     },
     stepper: {
         width: 32,
         height: 32,
         borderRadius: 16,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: Colors.soft,
         alignItems: 'center',
         justifyContent: 'center',
     },
     stepperText: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 18,
         fontWeight: 'bold',
     },
     stepperValue: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 18,
         fontWeight: 'bold',
         width: 24,
@@ -743,8 +951,8 @@ const styles = StyleSheet.create({
         gap: 3,
     },
     badgeLocked: {
-        borderColor: 'rgba(255,255,255,0.08)',
-        backgroundColor: 'rgba(255,255,255,0.03)',
+        borderColor: Colors.line,
+        backgroundColor: Colors.surface,
     },
     badgeLabel: {
         fontSize: 10,

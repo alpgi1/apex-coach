@@ -11,19 +11,16 @@ public record AiChatRequest(
         @Size(max = 2000, message = "Message must be at most 2000 characters")
         String message,
 
-        @Size(max = 50, message = "Conversation history too long")
-        List<ChatMessage> conversationHistory,
+        @Size(max = 12, message = "Conversation history too long")
+        List<@jakarta.validation.Valid @jakarta.validation.constraints.NotNull ChatMessage> conversationHistory,
 
-        @Size(max = 50, message = "Name too long")
-        String userName,
-
-        @Size(max = 300, message = "Weight context too long")
-        String weightContext
+        Boolean shareTraining,
+        @jakarta.validation.constraints.Pattern(regexp="[0-9a-f]{64}") String trainingDigest
 ) {
     public record ChatMessage(
             @NotBlank(message = "Role is required")
-            String role,
+            @jakarta.validation.constraints.Pattern(regexp="user|model") String role,
             @NotBlank(message = "Text is required")
-            String text
+            @Size(max=2000) String text
     ) {}
 }

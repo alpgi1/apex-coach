@@ -1,38 +1,36 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, Text, View } from 'react-native';
+import { Image, Pressable, Text, View } from 'react-native';
+import { exerciseCover } from '../../constants/photos';
+import { Colors } from '../../constants/theme';
 import { ExerciseLog } from '../../types/workout.types';
 
-interface CollapsedExerciseCardProps {
+interface Props {
     log: ExerciseLog;
     exerciseName: string;
     onExpand: () => void;
 }
 
-export default function CollapsedExerciseCard({ log, exerciseName, onExpand }: CollapsedExerciseCardProps) {
-    const completedSets = log.sets.filter((s) => s.isCompleted).length;
-    const totalSets = log.sets.length;
-    const allDone = totalSets > 0 && completedSets === totalSets;
-
+export default function CollapsedExerciseCard({ log, exerciseName, onExpand }: Props) {
+    const done = log.sets.filter((s) => s.isCompleted).length;
+    const worked = log.sets.filter((s) => s.isCompleted && s.setType === 'WORKING').length;
+    const complete = worked >= (log.target?.targetSets ?? 0) && done > 0 && done === log.sets.length;
     return (
         <Pressable
+            accessibilityRole="button"
             onPress={onExpand}
-            className="flex-row items-center justify-between p-4 mb-2 rounded-2xl border border-white/[0.08] bg-white/[0.04] active:opacity-70"
+            className="flex-row items-center gap-3 rounded-2xl bg-surface border border-line p-3 mb-3"
         >
-            <View className="flex-row items-center flex-1 mr-3">
-                <Ionicons name="chevron-down" size={16} color="rgba(255,255,255,0.35)" style={{ marginRight: 8 }} />
-                <Text className="text-white font-outfit-bold text-base" numberOfLines={1}>
-                    {exerciseName}
+            <Image source={exerciseCover(exerciseName)} style={{ width: 50, height: 50, borderRadius: 14 }} />
+            <View className="flex-1">
+                <Text className="font-outfit-semibold text-base text-ink">{exerciseName}</Text>
+                <Text className="font-outfit text-sm text-muted">
+                    {done} / {log.sets.length} set
+                    {log.target && ' · Plan ' + worked + '/' + log.target.targetSets}
+                    {log.sets.some((s) => s.clockStarted != null) && ' · Sayaç açık'}
                 </Text>
             </View>
-
-            <View className="flex-row items-center">
-                <Text className="text-[#8E8E93] text-sm font-outfit-semibold mr-2">
-                    {completedSets}/{totalSets} sets
-                </Text>
-                {allDone && (
-                    <Ionicons name="checkmark-circle" size={18} color="#34C759" />
-                )}
-            </View>
+            {complete && <Ionicons name="checkmark-circle" size={22} color={Colors.positive} />}
+            <Ionicons name="chevron-down" size={18} color={Colors.muted} />
         </Pressable>
     );
 }

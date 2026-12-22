@@ -23,6 +23,11 @@ public class WorkoutSession {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    private UUID clientId;
+
+    @Column(name = "skipped_targets",columnDefinition="text")
+    private String skippedTargets;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
@@ -36,7 +41,7 @@ public class WorkoutSession {
     @Column(name = "end_time")
     private Instant endTime;
 
-    @Column(name = "volume_kg", nullable = false, precision = 10, scale = 2)
+    @Column(name = "volume_kg", nullable = false, precision = 15, scale = 5)
     @Builder.Default
     private BigDecimal volumeKg = BigDecimal.ZERO;
 

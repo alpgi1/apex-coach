@@ -19,11 +19,11 @@ export interface StreakResult {
 }
 
 export const STREAK_MILESTONES: StreakMilestone[] = [
-    { weeks: 1,  emoji: '🌱', label: 'First Week',         color: '#66BB6A' },
-    { weeks: 4,  emoji: '🥉', label: 'One Month Strong',   color: '#CD7F32' },
-    { weeks: 8,  emoji: '🔥', label: 'Two Month Grind',    color: '#FF6B35' },
-    { weeks: 12, emoji: '🥈', label: 'Quarter Year',       color: '#C0C0C0' },
-    { weeks: 26, emoji: '🥇', label: 'Half Year Beast',    color: '#FFD700' },
+    { weeks: 1, emoji: '🌱', label: 'First Week', color: '#66BB6A' },
+    { weeks: 4, emoji: '🥉', label: 'One Month Strong', color: '#CD7F32' },
+    { weeks: 8, emoji: '🔥', label: 'Two Month Grind', color: '#FF6B35' },
+    { weeks: 12, emoji: '🥈', label: 'Quarter Year', color: '#C0C0C0' },
+    { weeks: 26, emoji: '🥇', label: 'Half Year Beast', color: '#FFD700' },
     { weeks: 52, emoji: '👑', label: 'Year Round Athlete', color: '#9C27B0' },
 ];
 
@@ -34,13 +34,17 @@ const getMondayKey = (date: Date): string => {
     const day = d.getDay(); // 0=Sun
     const diff = day === 0 ? -6 : 1 - day;
     d.setDate(d.getDate() + diff);
-    return d.toISOString().slice(0, 10);
+    return [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+    ].join('-');
 };
 
 /** Returns the Monday key 7 days before the given Monday key. */
 const prevWeek = (mondayKey: string): string => {
     const d = new Date(mondayKey);
-    d.setDate(d.getDate() - 7);
+    d.setUTCDate(d.getUTCDate() - 7);
     return d.toISOString().slice(0, 10);
 };
 
@@ -52,7 +56,10 @@ const dayIndex = (date: Date): number => {
 
 export const calculateStreak = async (): Promise<StreakResult> => {
     const rows = await db.getAllAsync<{ startTime: string }>(
-        `SELECT startTime FROM workout_sessions ORDER BY startTime ASC`
+        `SELECT startTime FROM workout_sessions s WHERE endTime IS NOT NULL AND EXISTS (
+          SELECT 1 FROM exercise_logs l JOIN workout_sets w ON w.exerciseLogId=l.id
+          WHERE l.sessionId=s.id AND w.isCompleted=1 AND w.setType IN ('WORKING','DROP')
+          AND (w.reps>0 OR w.metric IS NOT NULL)) ORDER BY startTime ASC`,
     );
 
     const today = new Date();
@@ -78,11 +85,7 @@ export const calculateStreak = async (): Promise<StreakResult> => {
 
     // --- Current streak ---
     let currentStreak = 0;
-    const startKey = workedOutThisWeek
-        ? currentWeekKey
-        : isGracePeriod
-            ? prevWeek(currentWeekKey)
-            : null;
+    const startKey = workedOutThisWeek ? currentWeekKey : isGracePeriod ? prevWeek(currentWeekKey) : null;
 
     if (startKey && weekSet.has(startKey)) {
         currentStreak = 1;
@@ -107,9 +110,7 @@ export const calculateStreak = async (): Promise<StreakResult> => {
         if (prevKey === null) {
             temp = 1;
         } else {
-            const diffDays = Math.round(
-                (new Date(wk).getTime() - new Date(prevKey).getTime()) / 86400000
-            );
+            const diffDays = Math.round((new Date(wk).getTime() - new Date(prevKey).getTime()) / 86400000);
             if (diffDays === 7) {
                 temp++;
             } else {
@@ -122,9 +123,9 @@ export const calculateStreak = async (): Promise<StreakResult> => {
     longestStreak = Math.max(longestStreak, temp, currentStreak);
 
     // --- Milestones ---
-    const earnedMilestones = STREAK_MILESTONES.filter(m => currentStreak >= m.weeks);
+    const earnedMilestones = STREAK_MILESTONES.filter((m) => currentStreak >= m.weeks);
     const currentMilestone = earnedMilestones.length > 0 ? earnedMilestones[earnedMilestones.length - 1] : null;
-    const nextMilestone = STREAK_MILESTONES.find(m => currentStreak < m.weeks) ?? null;
+    const nextMilestone = STREAK_MILESTONES.find((m) => currentStreak < m.weeks) ?? null;
 
     return {
         currentStreak,

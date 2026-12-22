@@ -1,109 +1,56 @@
+import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, AppStateStatus, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-    useAnimatedStyle,
-    useSharedValue,
-    withTiming,
-} from 'react-native-reanimated';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import type { RestPeriod } from '../../types/workout.types';
+import { remainingRest } from '../../utils/finalizeWorkout';
+import { clock as formatTime } from '../../utils/setEntry';
 
-interface RestTimerProps {
-    duration: number; // seconds
-    isRunning: boolean;
-    onDismiss: () => void;
+const identifier = 'apex-rest';
+let queue = Promise.resolve();
+function setNotification(rest?: RestPeriod) {
+    if (Platform.OS === 'web') return;
+    queue = queue
+        .then(async () => {
+            await Notifications.cancelScheduledNotificationAsync(identifier).catch(() => {});
+            if (!rest || !(await Notifications.getPermissionsAsync()).granted) return;
+            const seconds = remainingRest(rest, Date.now());
+            if (seconds)
+                await Notifications.scheduleNotificationAsync({
+                    identifier,
+                    content: { title: 'Dinlenme bitti', body: 'Hazırsan sıradaki sete geç.', sound: true },
+                    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
+                });
+        })
+        .catch(() => {});
 }
-
-const formatTime = (s: number): string => {
-    const mins = Math.floor(s / 60);
-    const secs = s % 60;
-    return `${mins}:${String(secs).padStart(2, '0')}`;
-};
-
-export default function RestTimer({ duration, isRunning, onDismiss }: RestTimerProps) {
-    const [remaining, setRemaining] = useState(duration);
-    const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-    const notifIdRef = useRef<string | null>(null);
-    const endTimeRef = useRef<number>(0); // absolute ms timestamp when rest ends
-    const opacity = useSharedValue(0);
-
-    // Start/stop the 1-second interval from current remaining value
-    const startInterval = () => {
-        if (intervalRef.current) clearInterval(intervalRef.current);
-        intervalRef.current = setInterval(() => {
-            const left = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+export default function RestTimer({ rest, onDismiss }: { rest: RestPeriod; onDismiss: () => void }) {
+    const [remaining, setRemaining] = useState(() => remainingRest(rest, Date.now()));
+    const dismiss = useRef(onDismiss);
+    dismiss.current = onDismiss;
+    useEffect(() => {
+        const tick = () => {
+            const left = remainingRest(rest, Date.now());
             setRemaining(left);
-            if (left <= 0) clearInterval(intervalRef.current!);
-        }, 500); // 500ms for snappier display without drift
-    };
-
-    // Re-sync remaining when app returns to foreground
-    useEffect(() => {
-        const handleAppStateChange = (next: AppStateStatus) => {
-            if (next === 'active' && isRunning) {
-                const left = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
-                setRemaining(left);
-                if (left > 0) {
-                    startInterval();
-                }
-            }
+            if (!left) dismiss.current();
         };
-        const sub = AppState.addEventListener('change', handleAppStateChange);
-        return () => sub.remove();
-    }, [isRunning]);
-
-    useEffect(() => {
-        if (isRunning) {
-            endTimeRef.current = Date.now() + duration * 1000;
-            setRemaining(duration);
-            opacity.value = withTiming(1, { duration: 200 });
-
-            // Schedule background notification
-            Notifications.scheduleNotificationAsync({
-                content: {
-                    title: 'Rest Complete',
-                    body: 'Time to hit your next set!',
-                    sound: true,
-                },
-                trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: duration },
-            }).then((id) => { notifIdRef.current = id; });
-
-            startInterval();
-        } else {
-            opacity.value = withTiming(0, { duration: 150 });
-            if (intervalRef.current) clearInterval(intervalRef.current);
-            // Cancel pending notification if dismissed early
-            if (notifIdRef.current) {
-                Notifications.cancelScheduledNotificationAsync(notifIdRef.current);
-                notifIdRef.current = null;
-            }
-        }
-
+        tick();
+        const id = setInterval(tick, 300);
+        const sub = AppState.addEventListener('change', (s) => {
+            if (s === 'active') tick();
+        });
+        setNotification(rest);
         return () => {
-            if (intervalRef.current) clearInterval(intervalRef.current);
+            clearInterval(id);
+            sub.remove();
+            setNotification();
         };
-    }, [isRunning, duration]);
-
-    // Auto-dismiss when timer reaches 0
-    useEffect(() => {
-        if (remaining === 0 && isRunning) {
-            notifIdRef.current = null; // Notification already fired, clear ref
-            const timeout = setTimeout(onDismiss, 1500);
-            return () => clearTimeout(timeout);
-        }
-    }, [remaining, isRunning]);
-
-    const animatedStyle = useAnimatedStyle(() => ({
-        opacity: opacity.value,
-    }));
-
-    const progress = duration > 0 ? remaining / duration : 0;
-    const isFinished = remaining === 0;
-
-    if (!isRunning) return null;
-
+    }, [rest]);
+    const progress = remaining / rest.durationSec;
+    const isFinished = !remaining;
     return (
-        <Animated.View style={[styles.container, animatedStyle]}>
+        <View style={styles.container}>
             <View style={styles.bar}>
                 {/* Progress background */}
                 <View style={[styles.progressBg, { width: `${progress * 100}%` }]} />
@@ -113,10 +60,10 @@ export default function RestTimer({ duration, isRunning, onDismiss }: RestTimerP
                         <Ionicons
                             name={isFinished ? 'checkmark-circle' : 'timer-outline'}
                             size={20}
-                            color={isFinished ? '#30D158' : '#4A9EFF'}
+                            color={isFinished ? Colors.positive : Colors.brand}
                         />
                         <Text style={[styles.label, isFinished && styles.labelFinished]}>
-                            {isFinished ? 'Rest Complete' : 'Rest Timer'}
+                            {isFinished ? 'Dinlenme bitti' : 'Dinlenme'}
                         </Text>
                     </View>
 
@@ -124,23 +71,29 @@ export default function RestTimer({ duration, isRunning, onDismiss }: RestTimerP
                         <Text style={[styles.time, isFinished && styles.timeFinished]}>
                             {formatTime(remaining)}
                         </Text>
-                        <Pressable onPress={onDismiss} hitSlop={8} style={styles.dismissBtn}>
-                            <Ionicons name="close" size={16} color="rgba(255,255,255,0.6)" />
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Sayacı kapat"
+                            onPress={onDismiss}
+                            hitSlop={8}
+                            style={styles.dismissBtn}
+                        >
+                            <Ionicons name="close" size={16} color={Colors.muted} />
                         </Pressable>
                     </View>
                 </View>
             </View>
-        </Animated.View>
+        </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: {},
     bar: {
-        backgroundColor: 'rgba(28,28,30,0.95)',
+        backgroundColor: Colors.surface,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: Colors.line,
         overflow: 'hidden',
     },
     progressBg: {
@@ -155,7 +108,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingVertical: 4,
+        flexWrap: 'wrap',
     },
     left: {
         flexDirection: 'row',
@@ -168,15 +122,15 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     label: {
-        color: 'white',
+        color: Colors.ink,
         fontSize: 15,
         fontWeight: '600',
     },
     labelFinished: {
-        color: '#30D158',
+        color: Colors.positive,
     },
     time: {
-        color: '#4A9EFF',
+        color: Colors.brand,
         fontSize: 20,
         fontWeight: '700',
         fontVariant: ['tabular-nums'],
@@ -184,13 +138,13 @@ const styles = StyleSheet.create({
         textAlign: 'right',
     },
     timeFinished: {
-        color: '#30D158',
+        color: Colors.positive,
     },
     dismissBtn: {
-        width: 28,
-        height: 28,
+        width: 48,
+        height: 48,
         borderRadius: 14,
-        backgroundColor: 'rgba(255,255,255,0.1)',
+        backgroundColor: Colors.soft,
         alignItems: 'center',
         justifyContent: 'center',
     },

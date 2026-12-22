@@ -1,101 +1,200 @@
-/**
- * One-time migration that fetches exercise instructions from the free-exercise-db
- * open-source dataset and stores them in the local SQLite database.
- *
- * Matching strategy (three passes, first hit wins):
- *   1. Exact normalized match
- *   2. Source name starts with our normalized name (e.g. "Barbell Bench Press" → "Barbell Bench Press - Medium Grip")
- *   3. All our words present in source + Jaccard similarity ≥ 0.45
- *
- * Runs silently in the background on app startup. Once complete it sets
- * a flag in AsyncStorage so it never runs again.
- */
-
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getAllExercises, updateExerciseInstructions } from './exerciseStorage';
-
-const MIGRATION_FLAG = '@apex_instructions_v2';
-const SOURCE_URL =
-    'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json';
-
-interface FreeDbItem {
-    name: string;
-    instructions: string[];
-}
-
-function normalize(name: string): string {
-    return name.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim();
-}
-
-function wordSet(name: string): Set<string> {
-    return new Set(normalize(name).split(/\s+/).filter(Boolean));
-}
-
-function jaccard(a: Set<string>, b: Set<string>): number {
-    let intersection = 0;
-    for (const w of a) if (b.has(w)) intersection++;
-    const union = a.size + b.size - intersection;
-    return union === 0 ? 0 : intersection / union;
-}
-
-function findBestMatch(localName: string, source: FreeDbItem[]): FreeDbItem | null {
-    const ln = normalize(localName);
-    const lw = wordSet(localName);
-
-    // Pass 1: exact normalized match
-    for (const item of source) {
-        if (item.instructions?.length && normalize(item.name) === ln) return item;
-    }
-
-    // Pass 2: source name starts with our normalized name (handles "X - Variant" style names)
-    const startsWith: Array<[number, FreeDbItem]> = [];
-    for (const item of source) {
-        if (!item.instructions?.length) continue;
-        const sn = normalize(item.name);
-        if (sn.startsWith(ln)) {
-            startsWith.push([sn.length - ln.length, item]);
-        }
-    }
-    if (startsWith.length > 0) {
-        startsWith.sort((a, b) => a[0] - b[0]);
-        return startsWith[0][1];
-    }
-
-    // Pass 3: all our words present in source, best Jaccard ≥ 0.45
-    let best: FreeDbItem | null = null;
-    let bestScore = 0.45;
-    for (const item of source) {
-        if (!item.instructions?.length) continue;
-        const sw = wordSet(item.name);
-        let allPresent = true;
-        for (const w of lw) { if (!sw.has(w)) { allPresent = false; break; } }
-        if (!allPresent) continue;
-        const score = jaccard(lw, sw);
-        if (score > bestScore) { bestScore = score; best = item; }
-    }
-    return best;
-}
-
-export async function runInstructionsMigration(): Promise<void> {
-    try {
-        const done = await AsyncStorage.getItem(MIGRATION_FLAG);
-        if (done === 'true') return;
-
-        const response = await fetch(SOURCE_URL);
-        if (!response.ok) return;
-
-        const source: FreeDbItem[] = await response.json();
-        const localExercises = await getAllExercises();
-
-        for (const ex of localExercises) {
-            const match = findBestMatch(ex.name, source);
-            if (match) {
-                await updateExerciseInstructions(ex.id, match.instructions.join('\n\n'));
-            }
-        }
-
-        await AsyncStorage.setItem(MIGRATION_FLAG, 'true');
-    } catch {
-        // Silently fail — will retry on next app launch
-    }
+// These are original draft instructions. They have not been signed off by a trainer.
+// Keys are stable catalog IDs. Always check the exact variant before displaying a guide.
+export const contentVersion = 2;
+export interface Guide { name: string; title: string; text: string }
+export const catalogGuides:Readonly<Record<string,Guide>> = {
+    "a1000000-0000-0000-0000-000000000079": {"name": "Ab Wheel Rollout", "title": "Karın tekerleği", "text": "Diz desteğinde tekerleği öne yuvarla. Gövdeni sabit tutabildiğin mesafeden geri çek."},
+    "a2000000-0000-0000-0000-000000000099": {"name": "Abductor Machine", "title": "Bacak açma makinesi", "text": "Sırtını yasla, diz dışındaki pedleri yana aç ve yavaşça kapat."},
+    "a2000000-0000-0000-0000-000000000098": {"name": "Adductor Machine", "title": "Bacak kapama makinesi", "text": "Dizlerinin içindeki pedleri kontrollü olarak birleştirip geri aç."},
+    "a1000000-0000-0000-0000-000000000056": {"name": "Arnold Press", "title": "Arnold omuz itişi", "text": "Avuçlar sana dönük başla. İki dambılı yukarı iterken ellerini yavaşça öne çevir."},
+    "a2000000-0000-0000-0000-000000000017": {"name": "Assisted Pull Up", "title": "Destekli barfiks", "text": "Makinenin diz desteğini kullanarak kontrollü yüksel ve alçal. Ekrandaki yardımı destek alanına yaz."},
+    "a2000000-0000-0000-0000-000000000093": {"name": "Band Pull Apart", "title": "Lastik açış", "text": "Bandı göğüs hizasında iki yana açıp kontrollü bırak. Bandın rengini veya sertliğini notlarına ekle."},
+    "a1000000-0000-0000-0000-000000000001": {"name": "Barbell Bench Press", "title": "Barla göğüs itişi yatarak", "text": "Ayaklarını yere yerleştir. Barı kontrollü olarak göğse doğru indir ve yukarı it. Yük girişine barı ekle."},
+    "a1000000-0000-0000-0000-000000000084": {"name": "Barbell Clean and Press", "title": "Barı omuza alma ve itiş", "text": "Omuza alma ile baş üzerine itişi birlikte kaydet. Bu teknik hareketi bir eğitmenle öğren."},
+    "a2000000-0000-0000-0000-000000000090": {"name": "Barbell Complex", "title": "Barla hareket dizisi", "text": "Birlikte yaptığın hareketleri ve sıralarını not et. Dizinin tamamı bir tekrar sayılır."},
+    "a1000000-0000-0000-0000-000000000022": {"name": "Barbell Curl", "title": "Barla pazı bükme", "text": "Dirseklerini gövdene yakın tut. Barı omuzlara doğru kaldırıp yavaşça indir."},
+    "a2000000-0000-0000-0000-000000000031": {"name": "Barbell Hip Thrust", "title": "Barla kalça kaldırma", "text": "Üst sırtını sağlam sehpaya dayayıp barı kalça üzerinde sabitle. Belini aşırı bükmeden kalçanı kaldır."},
+    "a2000000-0000-0000-0000-000000000022": {"name": "Barbell Lunge", "title": "Barla öne adım", "text": "Barı dengede tutarak bir ayağınla öne adım at. Başlangıca dön ve sağ ile solu ayrı kaydet."},
+    "a1000000-0000-0000-0000-000000000006": {"name": "Barbell Row", "title": "Barla eğilerek sırt çekişi", "text": "Kalçadan öne eğil. Gövdeni sabit tutarak barı karnına doğru çek ve kontrollü indir."},
+    "a1000000-0000-0000-0000-000000000061": {"name": "Barbell Shrug", "title": "Barla omuz silkme", "text": "Barı önünde tut. Dirsekleri bükmeden omuzlarını yukarı kaldır ve yavaşça indir."},
+    "a1000000-0000-0000-0000-000000000011": {"name": "Barbell Squat", "title": "Barla çömelme", "text": "Barı üst sırtında dengede tutarak çömel ve kontrollü kalk. Teknik için eğitmen desteği al."},
+    "a2000000-0000-0000-0000-000000000086": {"name": "Battle Rope Waves", "title": "Halat dalgası", "text": "Dengeli duruşta halatın uçlarıyla dalga oluştur. Yalnız aktif çalışma süresini kaydet."},
+    "a2000000-0000-0000-0000-000000000067": {"name": "Bayesian Curl", "title": "Arkadan kabloyla pazı bükme", "text": "Alçak makaraya sırtın dönükken kolunu zorlamadan dirseği bük. İki tarafı ayrı kaydet."},
+    "a2000000-0000-0000-0000-000000000056": {"name": "Bench Dip", "title": "Sehpada arka kol dips", "text": "Sağlam sehpaya ellerinle destek ver. Omuzlarını zorlamadan dirseklerini hafifçe büküp tekrar aç."},
+    "a2000000-0000-0000-0000-000000000069": {"name": "Bicycle Crunch", "title": "Bisiklet mekik", "text": "Sırtüstü yat. Karşı omuz ve dizi sırayla yaklaştırırken boynunu çekme."},
+    "a2000000-0000-0000-0000-000000000083": {"name": "Box Jump", "title": "Kutuya sıçrama", "text": "Alçak, kaymaz ve sabit bir platform seç. Dengeli inişi eğitmenle çalış, aşağıya adım atarak dön."},
+    "a2000000-0000-0000-0000-000000000025": {"name": "Box Squat", "title": "Kutuya çömelme", "text": "Sağlam bir kutuya doğru kontrollü çömel. Kutudan hız almadan tekrar ayağa kalk."},
+    "a2000000-0000-0000-0000-000000000084": {"name": "Broad Jump", "title": "Durarak uzun atlama", "text": "Açık, kaymayan bir alanda iki ayakla ileri sıçra. Dizleri yumuşak tutarak dengeni kur."},
+    "a1000000-0000-0000-0000-000000000017": {"name": "Bulgarian Split Squat", "title": "Bulgar bölünmüş çömelme", "text": "Arka ayağını sabit bir desteğe yerleştir, ön bacağınla kontrollü alçal ve kalk. Tarafları ayrı say."},
+    "a1000000-0000-0000-0000-000000000085": {"name": "Burpee", "title": "Çömelme plank sıçrama", "text": "Çömelmeden plank konumuna geçip ayağa kalk. Varyantını not et ve tam döngüleri say."},
+    "a1000000-0000-0000-0000-000000000035": {"name": "Cable Crossover", "title": "Kabloda çapraz göğüs açış", "text": "Göğüs hizasında kolları öne getir. Eller hafifçe çaprazlanırken omuzlarını sabit tut."},
+    "a1000000-0000-0000-0000-000000000028": {"name": "Cable Crunch", "title": "Kabloda mekik", "text": "Halatı omuzlarının yanında tutup gövdeni öne doğru yuvarla. Kollarınla çekmeden yavaşça toparlan."},
+    "a1000000-0000-0000-0000-000000000064": {"name": "Cable Curl", "title": "Kabloda pazı bükme", "text": "Alçak makaraya bağlı tutacağı dirseklerini sabit tutarak omuzlarına doğru kaldır."},
+    "a2000000-0000-0000-0000-000000000095": {"name": "Cable Face Pull with Rotation", "title": "Kabloda dönüşlü yüze çekiş", "text": "Halatı yüz hizana çek. Ön kolları ağrısız aralıkta dışa döndürüp başlangıca dön."},
+    "a1000000-0000-0000-0000-000000000003": {"name": "Cable Fly", "title": "Kabloda göğüs açış", "text": "Kablo kollarını göğüs hizasında öne doğru birleştir. Dirsek açını sabit tutarak kontrollü geri dön."},
+    "a2000000-0000-0000-0000-000000000045": {"name": "Cable Front Raise", "title": "Kabloda öne omuz kaldırma", "text": "Alçak makaranın tutacağını gövdeni sallamadan öne kaldır. Omuz hizasında durup kontrollü indir."},
+    "a1000000-0000-0000-0000-000000000058": {"name": "Cable Lateral Raise", "title": "Kabloda yana omuz açış", "text": "Alçak makaranın yanında dur. Kolunu dirseğin hafif bükülüyken yana kaldırıp indir. Tarafları ayrı kaydet."},
+    "a2000000-0000-0000-0000-000000000079": {"name": "Cable Oblique Crunch", "title": "Kabloda yan mekik", "text": "Tutacağı omzunun yanında tut. Gövdeni hafifçe yana bük ve kontrollü dön. Tarafları ayrı say."},
+    "a2000000-0000-0000-0000-000000000063": {"name": "Cable Preacher Curl", "title": "Kabloda destekli pazı bükme", "text": "Üst kollarını eğimli pede yerleştir. Makaranın tutacağını kendine doğru bük, yavaşça bırak."},
+    "a2000000-0000-0000-0000-000000000033": {"name": "Cable Pull Through", "title": "Kabloyla kalçadan çekiş", "text": "Alçak makaraya sırtın dönük, halat bacaklarının arasında olsun. Kalçadan katlanıp doğrul."},
+    "a2000000-0000-0000-0000-000000000013": {"name": "Cable Pullover", "title": "Kabloda düz kol çekişi", "text": "Üst makaradan tutacağı kollar hafif bükülüyken kalçana doğru yay çizerek indir."},
+    "a1000000-0000-0000-0000-000000000060": {"name": "Cable Rear Delt Fly", "title": "Kabloda arka omuz açış", "text": "Çaprazdan tuttuğun kabloyu omuz hizasında yana aç. Gövdeni döndürmeden geri dön."},
+    "a2000000-0000-0000-0000-000000000029": {"name": "Cable Romanian Deadlift", "title": "Kabloyla Romen yerden çekiş", "text": "Alçak makara karşısında dizleri hafif bük, kalçanı geriye götürüp kontrollü doğrul."},
+    "a2000000-0000-0000-0000-000000000053": {"name": "Cable Tricep Kickback", "title": "Kabloda geriye arka kol açma", "text": "Üst kolu gövde yanında sabit tut. Kabloya karşı dirseği açıp yavaşça bük."},
+    "a2000000-0000-0000-0000-000000000048": {"name": "Cable Upright Row", "title": "Kabloda dik çekiş", "text": "Alçak makara tutacağını gövdene yakın yukarı çek. Omuzlarını zorlamadan kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000072": {"name": "Cable Woodchop High to Low", "title": "Kabloyla yukarıdan aşağı çapraz çekiş", "text": "Üst makaradan karşı kalça yönüne çapraz çek. Ayak ve kalça dönüşünü kontrollü tut."},
+    "a1000000-0000-0000-0000-000000000016": {"name": "Calf Raise", "title": "Baldır yükseltme", "text": "Ayak önlerini platformda tut. Topuklarını kaldırıp rahat bir aralıkta indir."},
+    "a1000000-0000-0000-0000-000000000033": {"name": "Chest Dip", "title": "Göğüs odaklı paralel bar dips", "text": "Gövdeni hafifçe öne eğerek dirseklerini kontrollü bük. Omuzlarını zorlamadan yüksel."},
+    "a1000000-0000-0000-0000-000000000040": {"name": "Chest Supported Row", "title": "Göğüs destekli sırt çekişi", "text": "Göğsün pede yaslıyken makine kollarını kaburgalarına doğru çek ve yavaşça bırak."},
+    "a1000000-0000-0000-0000-000000000042": {"name": "Chin Up", "title": "Ters tutuş barfiks", "text": "Avuçlar yüzüne dönük barı kavra. Salınmadan yüksel ve kontrollü olarak alçal."},
+    "a2000000-0000-0000-0000-000000000010": {"name": "Close Grip Lat Pulldown", "title": "Dar tutuş üstten sırt çekişi", "text": "Dar tutacağı üst göğsüne doğru çek. Dirseklerini gövdene yakın tutarak geri bırak."},
+    "a1000000-0000-0000-0000-000000000071": {"name": "Close-Grip Bench Press", "title": "Dar tutuş barla göğüs itişi", "text": "Barı omuz genişliğine yakın tut. Dirseklerini gövdene yakın indirip kontrollü it."},
+    "a1000000-0000-0000-0000-000000000067": {"name": "Concentration Curl", "title": "Konsantrasyon pazı bükme", "text": "Otururken üst kolunu iç bacağa daya. Tek dambılı omzuna doğru kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000066": {"name": "Cross Body Hammer Curl", "title": "Çapraz çekiç pazı bükme", "text": "Avuç içe dönük dambılı karşı omuza doğru sırayla kaldır. Tek dambıl yükünü ve toplam tekrarları yaz."},
+    "a2000000-0000-0000-0000-000000000068": {"name": "Crunch", "title": "Kısa mekik", "text": "Sırtüstü yat. Boynunu çekmeden kürek kemiklerini zeminden hafifçe kaldır ve geri indir."},
+    "a1000000-0000-0000-0000-000000000076": {"name": "Dead Bug", "title": "Sırtüstü çapraz kol bacak uzatma", "text": "Belini sabit tutarak karşı kol ve bacağını zemine doğru uzat. Başlangıca dönüp taraf değiştir."},
+    "a1000000-0000-0000-0000-000000000010": {"name": "Deadlift", "title": "Yerden bar kaldırma", "text": "Barı vücuduna yakın tut. Kalçadan bükül ve sırtını sabit tutarak ayağa kalk."},
+    "a1000000-0000-0000-0000-000000000031": {"name": "Decline Barbell Press", "title": "Aşağı eğimli sehpada bar itişi", "text": "Ayak desteği sabitken barı alt göğse doğru indirip kontrollü it. Gerekirse gözcü kullan."},
+    "a2000000-0000-0000-0000-000000000005": {"name": "Decline Dumbbell Press", "title": "Aşağı eğimli sehpada dambıl itişi", "text": "Ayak desteğini kontrol et. İki dambılı göğüs hizasında dengede tutarak yukarı it."},
+    "a1000000-0000-0000-0000-000000000077": {"name": "Decline Sit Up", "title": "Eğimli sehpada mekik", "text": "Ayaklarını sabitle. Boynunu çekmeden gövdeni kaldırıp sehpaya yavaşça dön."},
+    "a2000000-0000-0000-0000-000000000027": {"name": "Donkey Calf Raise", "title": "Öne eğilerek baldır yükseltme", "text": "Makinenin gövde desteğini kullan. Topuklarını yavaşça yükseltip indir."},
+    "a2000000-0000-0000-0000-000000000061": {"name": "Drag Curl", "title": "Barı gövdeye sürterek pazı bükme", "text": "Dirseklerini geriye alırken barı gövdene yakın yukarı çek. Omuzlarınla hız verme."},
+    "a2000000-0000-0000-0000-000000000070": {"name": "Dragon Flag", "title": "Ejderha bayrağı", "text": "Bu ileri seviye hareketi eğitmen gözetiminde öğren. Boynuna yük bindirme, kullandığın destekli varyantı not et."},
+    "a1000000-0000-0000-0000-000000000037": {"name": "Dumbbell Bench Press", "title": "Dambılla göğüs itişi", "text": "Sırtını sehpaya yerleştir. İki dambılı göğüs hizasından yukarı it ve kontrollü indir."},
+    "a1000000-0000-0000-0000-000000000023": {"name": "Dumbbell Curl", "title": "Dambılla dönüşümlü pazı bükme", "text": "Dambılları sırayla kaldır. Her kol hareketini bir tekrar say ve tek dambılın yükünü yaz."},
+    "a1000000-0000-0000-0000-000000000004": {"name": "Dumbbell Fly", "title": "Dambılla göğüs açış", "text": "Sehpada dambılları dirsekler hafif bükülü yana aç. Omuzlarını zorlamadan yukarıda birleştir."},
+    "a2000000-0000-0000-0000-000000000044": {"name": "Dumbbell Front Raise", "title": "Dambılla öne omuz kaldırma", "text": "İki dambılı gövdeni sallamadan birlikte öne kaldır. Kontrollü şekilde indir."},
+    "a2000000-0000-0000-0000-000000000032": {"name": "Dumbbell Hip Thrust", "title": "Dambılla kalça kaldırma", "text": "Üst sırtını sehpaya daya. Kalçanın üzerindeki tek dambılı sabitleyip kalçanı yükselt ve indir."},
+    "a2000000-0000-0000-0000-000000000039": {"name": "Dumbbell Lateral Raise", "title": "Dambılla yana omuz açış", "text": "İki dambılı dirsekler hafif bükülü yana kaldır. Omuzlarını yukarı çekmeden indir."},
+    "a1000000-0000-0000-0000-000000000069": {"name": "Dumbbell Overhead Tricep Extension", "title": "Dambılla baş üstü arka kol açma", "text": "Tek dambılı iki elle güvenle tut. Üst kollar sabitken dirseklerini büküp kontrollü aç."},
+    "a2000000-0000-0000-0000-000000000014": {"name": "Dumbbell Pullover", "title": "Dambılla baş arkası çekiş", "text": "Sehpada tek dambılı iki elle güvenle tut. Omuzlarını zorlamadan baş yönüne indir ve göğüs üstüne getir."},
+    "a2000000-0000-0000-0000-000000000023": {"name": "Dumbbell Romanian Deadlift", "title": "Dambılla Romen yerden çekiş", "text": "Dizlerini hafif bük, iki dambılı bacaklarına yakın tutarak kalçanı geriye al ve doğrul."},
+    "a1000000-0000-0000-0000-000000000021": {"name": "Dumbbell Shoulder Press", "title": "Dambılla omuz itişi", "text": "Dambılları omuz hizasından yukarı it. Gövdeni sabit tutarak indir."},
+    "a1000000-0000-0000-0000-000000000062": {"name": "Dumbbell Shrug", "title": "Dambılla omuz silkme", "text": "İki dambıl yanlarında olsun. Omuzlarını çevirmeden yukarı kaldırıp yavaşça indir."},
+    "a2000000-0000-0000-0000-000000000052": {"name": "Dumbbell Skull Crusher", "title": "Dambılla yatarak arka kol açma", "text": "Sırtüstü yat. İki dambılı başının iki yanına doğru dirseklerden bükerek indir, kontrollü kaldır."},
+    "a2000000-0000-0000-0000-000000000091": {"name": "Dumbbell Thruster", "title": "Dambılla çömelme ve itiş", "text": "İki dambıl omuz hizasındayken çömel. Kalkış ve baş üstü itişi tek akışta tamamla."},
+    "a1000000-0000-0000-0000-000000000073": {"name": "Dumbbell Tricep Kickback", "title": "Dambılla geriye arka kol açma", "text": "Destek alıp öne eğil. Üst kolunu sabit tutarak dambılı geriye doğru uzat ve geri dön."},
+    "a2000000-0000-0000-0000-000000000047": {"name": "Dumbbell Upright Row", "title": "Dambılla dik çekiş", "text": "İki dambılı gövdene yakın şekilde yukarı çek. Omuzlarını zorlamadan indir."},
+    "a2000000-0000-0000-0000-000000000060": {"name": "Dumbbell Wrist Curl", "title": "Dambılla bilek bükme", "text": "Ön kollarını dayayarak iki dambılı bileklerinden kontrollü biçimde kaldırıp indir."},
+    "a1000000-0000-0000-0000-000000000072": {"name": "EZ Bar Curl", "title": "Z bar pazı bükme", "text": "Z barın açılı tutuşunu kavra. Dirseklerin gövdende sabitken barı kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000051": {"name": "EZ Bar Skull Crusher", "title": "Z bar yatarak arka kol açma", "text": "Sehpada Z barı kontrollü tut. Üst kollar sabitken dirseklerini büküp aç. Gerekirse gözcü kullan."},
+    "a1000000-0000-0000-0000-000000000020": {"name": "Face Pull", "title": "Yüze doğru halat çekişi", "text": "Halatı yüzüne doğru çek. Omuzlarını kulaklarına yaklaştırmadan kürek kemiklerini birleştir."},
+    "a1000000-0000-0000-0000-000000000082": {"name": "Farmer's Walk", "title": "Çift ağırlık taşıma", "text": "İki ağırlığı yanlarında tut. Gövdeni dik tutarak yürü ve mesafeyi metre cinsinden kaydet."},
+    "a1000000-0000-0000-0000-000000000047": {"name": "Front Squat", "title": "Önde barla çömelme", "text": "Bar omuzlarının önünde dengedeyken gövdeni dik tutarak çömel ve kontrollü kalk."},
+    "a2000000-0000-0000-0000-000000000100": {"name": "Glute Bridge", "title": "Kalça köprüsü", "text": "Sırtüstü yat, dizlerini bük. Ayaklarından destekle kalçanı kaldırıp indir."},
+    "a1000000-0000-0000-0000-000000000055": {"name": "Glute Kickback", "title": "Kabloda geriye bacak açma", "text": "Ayak bileği aparatı sabitken destek al. Belini aşırı bükmeden bacağını geriye uzat."},
+    "a1000000-0000-0000-0000-000000000048": {"name": "Goblet Squat", "title": "Tek dambılla çömelme", "text": "Tek ağırlığı göğüs önünde tut. Ayak tabanlarını yerde tutarak çömel ve kalk."},
+    "a2000000-0000-0000-0000-000000000019": {"name": "Good Morning", "title": "Barla öne eğilme", "text": "Omuzlarında bar varken kalçadan öne katlanıp doğrul. Tekniği önce eğitmenle ve yüksüz çalış."},
+    "a1000000-0000-0000-0000-000000000049": {"name": "Hack Squat", "title": "Makinede açılı çömelme", "text": "Sırtını pede yerleştir. Dizlerini ayaklarınla aynı yönde büküp platformu kontrollü it."},
+    "a1000000-0000-0000-0000-000000000026": {"name": "Hammer Curl", "title": "Dambılla çekiç bükme", "text": "Avuç içlerin birbirine dönükken dambılları sırayla kaldır. Tek dambıl yükünü ve toplam tekrarları gir."},
+    "a1000000-0000-0000-0000-000000000029": {"name": "Hanging Leg Raise", "title": "Asılı bacak kaldırma", "text": "Bara tutunurken sallanmadan bacaklarını öne kaldır. Kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000003": {"name": "High Cable Fly", "title": "Yüksek makarada göğüs açış", "text": "Üstteki makaralardan tutacakları aşağı ve öne bir yay çizerek birleştir."},
+    "a1000000-0000-0000-0000-000000000050": {"name": "Hip Thrust", "title": "Barla kalça itişi", "text": "Üst sırtını sehpada destekle. Barı kalça üzerinde sabitleyip kalçanı kontrollü yükselt."},
+    "a2000000-0000-0000-0000-000000000075": {"name": "Hollow Body Hold", "title": "Sırtüstü sabit gövde tutuşu", "text": "Sırtüstü yatarken belini dengede tut. Kollarını ve bacaklarını rahat edebildiğin konumda tutup süreyi gir."},
+    "a1000000-0000-0000-0000-000000000044": {"name": "Hyperextension", "title": "Sırt açma", "text": "Kalçanı destek pedine yasla. Kalçadan eğilip gövden bacaklarınla hizalanana kadar doğrul."},
+    "a1000000-0000-0000-0000-000000000036": {"name": "Incline Barbell Press", "title": "Yukarı eğimli sehpada bar itişi", "text": "Yukarı eğimli sehpada barı üst göğse doğru indirip kontrollü şekilde yukarı it."},
+    "a1000000-0000-0000-0000-000000000066": {"name": "Incline Dumbbell Curl", "title": "Eğimli sehpada pazı bükme", "text": "Sırtını eğimli sehpaya daya. Kollarını sırayla büküp toplam tekrar sayısını kaydet."},
+    "a2000000-0000-0000-0000-000000000006": {"name": "Incline Dumbbell Fly", "title": "Eğimli sehpada dambıl açış", "text": "İki dambılı eğimli sehpada dirsekler hafif bükülü yana açıp tekrar birleştir."},
+    "a1000000-0000-0000-0000-000000000002": {"name": "Incline Dumbbell Press", "title": "Eğimli sehpada dambıl itişi", "text": "Sırtını eğimli sehpaya yerleştir. İki dambılı üst göğüs hizasından yukarı it."},
+    "a2000000-0000-0000-0000-000000000004": {"name": "Incline Machine Press", "title": "Eğimli makinede göğüs itişi", "text": "Sele yüksekliğini tutacaklar üst göğse gelecek şekilde ayarla. Sırtını destekleyip ileri it."},
+    "a2000000-0000-0000-0000-000000000094": {"name": "Inverted Row", "title": "Ters yatay çekiş", "text": "Sağlam yatay bir bara alttan tutun. Vücudunu düz tutarak göğsünü bara doğru çek."},
+    "a2000000-0000-0000-0000-000000000038": {"name": "Jefferson Squat", "title": "Bar bacak arasında çömelme", "text": "Barın iki yanında dengeli dur. Gövde dönmeden çömelip doğrulmayı önce eğitmenle çalış."},
+    "a2000000-0000-0000-0000-000000000081": {"name": "Kettlebell Clean", "title": "Kettlebell omuza alma", "text": "Tek ağırlığın ön kola yumuşak biçimde yerleştiği varyantı eğitmenle öğren. Tarafları ayrı kaydet."},
+    "a2000000-0000-0000-0000-000000000050": {"name": "Kettlebell Overhead Press", "title": "Kettlebell omuz itişi", "text": "Ağırlığı omuz hizasında dengede tutup kontrollü yukarı it. İki tarafı ayrı gir."},
+    "a2000000-0000-0000-0000-000000000082": {"name": "Kettlebell Snatch", "title": "Kettlebell koparma", "text": "Teknik bir harekettir, gözetim altında çalış. Her kolda tamamladığın tekrarları ayrı kaydet."},
+    "a1000000-0000-0000-0000-000000000081": {"name": "Kettlebell Swing", "title": "Kettlebell salınım", "text": "İki elle tuttuğun tek ağırlığı kalçanın kontrollü açılmasıyla hareket ettir. Omuzlarınla çekme."},
+    "a2000000-0000-0000-0000-000000000049": {"name": "Landmine Lateral Raise", "title": "Sabit uçlu barla yana açış", "text": "Barın uzak ucunun sabitliğini kontrol et. Serbest ucu yanda yay çizerek kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000008": {"name": "Landmine Press", "title": "Sabit uçlu barla itiş", "text": "Barın bir ucu sabitken diğer ucu omuz hizasından öne ve yukarı it. Tarafları ayrı say."},
+    "a2000000-0000-0000-0000-000000000074": {"name": "Landmine Twist", "title": "Sabit uçlu barla dönüş", "text": "Sabit barın serbest ucunu iki elle kavra, iki yana kontrollü yay çiz. Ayak ve kalçanın dönmesine izin ver."},
+    "a1000000-0000-0000-0000-000000000008": {"name": "Lat Pulldown", "title": "Üstten sırt çekişi", "text": "Diz desteğini ayarla, barı üst göğse çek ve ağırlığı kontrollü bırak."},
+    "a1000000-0000-0000-0000-000000000014": {"name": "Leg Curl", "title": "Arka bacak bükme", "text": "Dizini makinenin dönme eksenine hizala. Kalçanı sabit tutarak dizlerini bük ve yavaşça geri dön."},
+    "a1000000-0000-0000-0000-000000000015": {"name": "Leg Extension", "title": "Ön bacak açma", "text": "Dizlerini dönme noktasıyla hizala. Bacaklarını kontrollü uzatıp tekrar bük."},
+    "a1000000-0000-0000-0000-000000000013": {"name": "Leg Press", "title": "Bacak itişi", "text": "Kalçan peddeyken platformu iki ayağınla it. Dizlerini kilitlemeden kontrollü geri gel."},
+    "a2000000-0000-0000-0000-000000000036": {"name": "Leg Press Calf Raise", "title": "Bacak itişinde baldır yükseltme", "text": "Ayak önlerini güvenli biçimde yerleştir. Dizlerinin açısını koruyarak platformu ayak bileklerinle hareket ettir."},
+    "a1000000-0000-0000-0000-000000000080": {"name": "Leg Raise", "title": "Yatarak bacak kaldırma", "text": "Sırtüstü yat. Belini sabit tutabildiğin aralıkta bacaklarını kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000002": {"name": "Low Cable Fly", "title": "Alçak makarada göğüs açış", "text": "Alçak makaralara bağlı tutacakları öne ve yukarı bir yay çizerek birleştir."},
+    "a1000000-0000-0000-0000-000000000032": {"name": "Machine Chest Press", "title": "Makinede göğüs itişi", "text": "Tutacakları göğüs hizasına ayarla. Sırtını pedde tutarak ileri it ve yavaşça dön."},
+    "a1000000-0000-0000-0000-000000000046": {"name": "Machine Row", "title": "Makinede sırt çekişi", "text": "Koltuğu tutacaklara rahatça ulaşacağın konuma ayarla. Gövdeni sabit tutarak tutacakları kendine çek."},
+    "a1000000-0000-0000-0000-000000000057": {"name": "Machine Shoulder Press", "title": "Makinede omuz itişi", "text": "Tutacaklar omuz hizasındayken sırtını yasla. İki kolunla yukarı it ve kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000012": {"name": "Meadows Row", "title": "Sabit uçlu barla tek kol çekiş", "text": "Sabit barın serbest ucuna yandan yaklaş. Destek alıp dirseğini geriye çek. Sağ ve solu ayrı say."},
+    "a2000000-0000-0000-0000-000000000092": {"name": "Mountain Climber", "title": "Dağ tırmanışı", "text": "Ellerin omuz altında plank pozisyonundayken dizlerini sırayla öne çek. Her diz çekişini bir tekrar say."},
+    "a2000000-0000-0000-0000-000000000016": {"name": "Neutral Grip Pull Up", "title": "Nötr tutuş barfiks", "text": "Avuçların birbirine dönük paralel tutacaklarda sallanmadan yükselip alçal."},
+    "a2000000-0000-0000-0000-000000000026": {"name": "Nordic Hamstring Curl", "title": "Diz üstü arka bacak egzersizi", "text": "Ayak bileklerinin desteğini ve minderini kontrol et. Kontrollü öne eğilme varyantını eğitmenle öğren."},
+    "a1000000-0000-0000-0000-000000000038": {"name": "One Arm Dumbbell Row", "title": "Tek kol dambıl sırt çekişi", "text": "Serbest elinle destek al. Dambılı gövdene doğru çek. İki tarafın tekrarlarını ayrı kaydet."},
+    "a1000000-0000-0000-0000-000000000068": {"name": "Overhead Cable Tricep Extension", "title": "Baş üstü kabloda arka kol açma", "text": "Makaraya sırtın dönükken halatı baş üstünde tut. Üst kolların sabitken dirseklerini aç."},
+    "a1000000-0000-0000-0000-000000000018": {"name": "Overhead Press", "title": "Ayakta barla omuz itişi", "text": "Gövdeni dengede tut. Barı omuz hizasından başının üstüne itip kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000071": {"name": "Pallof Press", "title": "Kabloyla dönmeye dirençli itiş", "text": "Makaraya yan dur. Tutacağı göğüs hizandan ileri iterken gövdenin dönmesine diren."},
+    "a1000000-0000-0000-0000-000000000034": {"name": "Pec Deck", "title": "Makinede göğüs sıkıştırma", "text": "Kollarını göğüs hizasında makinenin pedlerine yerleştir. Önde birleştirip kontrollü aç."},
+    "a1000000-0000-0000-0000-000000000041": {"name": "Pendlay Row", "title": "Yerden barla sırt çekişi", "text": "Sırtını sabit tutarak barı yerden gövdene çek. Her tekrarda zeminde kısa bir duruş yap."},
+    "a1000000-0000-0000-0000-000000000027": {"name": "Plank", "title": "Dirsekte sabit duruş", "text": "Dirseklerini omuzlarının altına yerleştir. Gövdeni düz tut ve nefesini tutmadan süreyi kaydet."},
+    "a2000000-0000-0000-0000-000000000080": {"name": "Plank Hip Dip", "title": "Plankta kalça dönüşü", "text": "Dirsekler üzerinde destek al. Kalçanı kontrollü olarak sırayla iki yana yaklaştır."},
+    "a2000000-0000-0000-0000-000000000043": {"name": "Plate Front Raise", "title": "Plakayla öne omuz kaldırma", "text": "Tek plakayı iki elle kavra. Gövdeni sallamadan öne kaldır ve kontrollü indir."},
+    "a1000000-0000-0000-0000-000000000030": {"name": "Power Clean", "title": "Barı patlayıcı omuza alma", "text": "Teknik kaldırışın başlangıç ve yakalama konumlarını önce bir eğitmenle öğren. Tamamlanan kaldırışları say."},
+    "a1000000-0000-0000-0000-000000000065": {"name": "Preacher Curl", "title": "Sehpada destekli barla pazı bükme", "text": "Üst kollarını eğimli desteğe daya. Barı dirsekten büküp kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000046": {"name": "Prone Rear Delt Raise", "title": "Yüzüstü arka omuz açış", "text": "Göğsünü sehpaya daya. İki dambılı dirsekler hafif bükülü halde yana aç ve indir."},
+    "a1000000-0000-0000-0000-000000000007": {"name": "Pull Up", "title": "Barfiks", "text": "Barı kavra. Gövdeni sallamadan kendini yukarı çek ve kontrollü olarak başlangıca dön."},
+    "a2000000-0000-0000-0000-000000000042": {"name": "Push Press", "title": "Bacak destekli omuz itişi", "text": "Barı omuz hizasında tut. Dizlerden sağlanan hafif destekle yukarı itişi eğitmenle çalış."},
+    "a1000000-0000-0000-0000-000000000005": {"name": "Push Up", "title": "Şınav", "text": "Ellerini omuz hizasına yerleştir. Gövdeni tek parça tutarak alçal ve zemini iterek yüksel."},
+    "a2000000-0000-0000-0000-000000000018": {"name": "Rack Pull", "title": "Raftan bar çekişi", "text": "Sabitleme kollarını eşit yüksekliğe getir. Kalçadan doğrularak barı kaldır ve raflara kontrollü bırak."},
+    "a1000000-0000-0000-0000-000000000059": {"name": "Rear Delt Fly", "title": "Dambılla arka omuz açış", "text": "Kalçadan öne eğil. İki dambılı gövdeni oynatmadan yana açıp geri indir."},
+    "a2000000-0000-0000-0000-000000000073": {"name": "Reverse Crunch", "title": "Ters mekik", "text": "Sırtüstü yat, dizlerini bük. Karnını kullanarak kalçanı yerden hafifçe kaldır ve geri indir."},
+    "a2000000-0000-0000-0000-000000000058": {"name": "Reverse Curl", "title": "Ters tutuş pazı bükme", "text": "Barı avuçlar aşağı bakacak şekilde kavra. Bileklerini düz tutarak barı kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000011": {"name": "Reverse Grip Barbell Row", "title": "Ters tutuş barla sırt çekişi", "text": "Barı alttan kavrayıp kalçadan öne eğil. Dirseklerini geriye çekerek barı gövdene yaklaştır."},
+    "a2000000-0000-0000-0000-000000000055": {"name": "Reverse Grip Pushdown", "title": "Ters tutuş arka kol itişi", "text": "Üst makara tutacağını avuçlar yukarı bakacak şekilde kavra. Dirseklerini gövdenin yanında aç."},
+    "a2000000-0000-0000-0000-000000000034": {"name": "Reverse Lunge", "title": "Geriye adım", "text": "İki dambılı yanlarında tut. Geri adım at, kontrollü alçal ve dön. Sağ ve solu ayrı kaydet."},
+    "a2000000-0000-0000-0000-000000000020": {"name": "Ring Row", "title": "Halkada sırt çekişi", "text": "Sağlam halkaları tutup gövdeni düz tut. Göğsünü halkalara yaklaştır ve kontrollü geri dön."},
+    "a1000000-0000-0000-0000-000000000012": {"name": "Romanian Deadlift", "title": "Romen yerden çekiş", "text": "Barı bacaklarına yakın tut. Dizlerin hafif bükülüyken kalçanı geriye al ve doğrul."},
+    "a2000000-0000-0000-0000-000000000054": {"name": "Rope Pushdown", "title": "Halatla arka kol itişi", "text": "Halatın iki ucunu kavra. Dirseklerini sabit tutup halatı aşağı doğru it ve geri dön."},
+    "a1000000-0000-0000-0000-000000000074": {"name": "Russian Twist", "title": "Oturarak gövde dönüşü", "text": "Ayaklarını yerde sabitle. Gövdeni rahat bir aralıkta iki yana kontrollü çevir."},
+    "a2000000-0000-0000-0000-000000000097": {"name": "Seal Row", "title": "Yüzüstü barla sırt çekişi", "text": "Sabit yatay çekiş sehpasına yüzüstü uzan. Barı göğse doğru çek ve kontrollü indir."},
+    "a1000000-0000-0000-0000-000000000009": {"name": "Seated Cable Row", "title": "Oturarak kabloda sırt çekişi", "text": "Ayaklarını desteğe koy. Gövdeni sallamadan tutacağı karnına doğru çek."},
+    "a2000000-0000-0000-0000-000000000028": {"name": "Seated Calf Raise", "title": "Oturarak baldır yükseltme", "text": "Diz pedini ayarla ve ayak önlerini platforma koy. Topuklarını kaldırıp indir."},
+    "a2000000-0000-0000-0000-000000000040": {"name": "Seated Dumbbell Lateral Raise", "title": "Oturarak dambılla yana açış", "text": "Sehpada dik otur. İki dambılı omuzları silkmeksizin yanlara kaldır ve indir."},
+    "a1000000-0000-0000-0000-000000000053": {"name": "Seated Leg Curl", "title": "Oturarak arka bacak bükme", "text": "Dizlerini makine eksenine hizala. Topuklarını koltuğun altına doğru çek ve geri bırak."},
+    "a2000000-0000-0000-0000-000000000035": {"name": "Side Lunge", "title": "Yana adım çömelme", "text": "İki dambılı yanlarında tut. Yana adım attığın bacağın dizini bükerek kontrollü alçal ve dön."},
+    "a1000000-0000-0000-0000-000000000075": {"name": "Side Plank", "title": "Yan plank", "text": "Yan dön, dirseğini omzunun altına yerleştir. Kalçanı kaldır ve gövdeni düz tut. Her yanı ayrı set olarak kaydet."},
+    "a1000000-0000-0000-0000-000000000045": {"name": "Single Arm Cable Row", "title": "Tek kolla kabloda sırt çekişi", "text": "Gövdeni döndürmeden kablo tutacağını kaburgana çek. Sağ ve solu ayrı gir."},
+    "a2000000-0000-0000-0000-000000000064": {"name": "Single Arm Tricep Pushdown", "title": "Tek kolla arka kol itişi", "text": "Üst makara tutacağını tek elle kavra. Üst kolunu sabit tutarak dirseğini aç."},
+    "a2000000-0000-0000-0000-000000000030": {"name": "Single Leg Press", "title": "Tek bacak itişi", "text": "Makinede kalçanı sabit tutup platformu tek ayakla it. Dizini kilitleme, tarafları ayrı kaydet."},
+    "a2000000-0000-0000-0000-000000000037": {"name": "Sissy Squat", "title": "Destekli diz odaklı çömelme", "text": "Bu varyantı denge desteğiyle eğitmen gözetiminde öğren. Yalnız rahat bir diz açısında kal."},
+    "a1000000-0000-0000-0000-000000000025": {"name": "Skull Crusher", "title": "Yatarak barla arka kol açma", "text": "Sırtüstü uzan. Barın konumunu gözcüyle kontrol et ve üst kollarını sabit tutarak dirseklerini büküp aç."},
+    "a2000000-0000-0000-0000-000000000087": {"name": "Sled Push", "title": "Kızak itişi", "text": "Kızak tutacaklarını kavra. Açık bir hatta kontrollü adımlarla it ve mesafeyi metre olarak kaydet."},
+    "a2000000-0000-0000-0000-000000000001": {"name": "Smith Machine Bench Press", "title": "Smith makinesinde göğüs itişi", "text": "Emniyet duraklarını ayarla. Göğüs hizasında barı ray boyunca indir ve geri it."},
+    "a2000000-0000-0000-0000-000000000007": {"name": "Smith Machine Incline Press", "title": "Smith makinesinde eğimli itiş", "text": "Eğimli sehpayı raya hizalayıp emniyetleri ayarla. Barı üst göğüs hizasından yukarı it."},
+    "a2000000-0000-0000-0000-000000000041": {"name": "Smith Machine Overhead Press", "title": "Smith makinesinde omuz itişi", "text": "Koltuğu ve emniyet duraklarını ayarla. Barı omuz hizasından ray boyunca yukarı it."},
+    "a2000000-0000-0000-0000-000000000015": {"name": "Smith Machine Row", "title": "Smith makinesinde sırt çekişi", "text": "Emniyeti ayarla, kalçadan öne eğil. Raydaki barı gövdene doğru çek ve yavaşça bırak."},
+    "a2000000-0000-0000-0000-000000000021": {"name": "Smith Machine Squat", "title": "Smith makinesinde çömelme", "text": "Emniyetleri ayarla. Ayakların sabitken ray boyunca kontrollü çömel ve kalk."},
+    "a2000000-0000-0000-0000-000000000062": {"name": "Spider Curl", "title": "Eğimli sehpada yüzüstü pazı bükme", "text": "Göğsünü eğimli sehpaya yasla. Üst kollarını sabit tutarak barı kaldır ve indir."},
+    "a1000000-0000-0000-0000-000000000054": {"name": "Standing Calf Raise", "title": "Ayakta baldır yükseltme", "text": "Makine pedlerini omuzlarına ayarla. Topuklarını kaldırıp ayak önlerinde yüksel ve kontrollü alçal."},
+    "a2000000-0000-0000-0000-000000000024": {"name": "Step Up", "title": "Sehpaya adım", "text": "Alçak ve sağlam bir platforma bütün tabanınla bas. Yüksel ve kontrollü in. Sağ ve solu ayrı say."},
+    "a1000000-0000-0000-0000-000000000043": {"name": "Straight Arm Pulldown", "title": "Düz kolla üstten çekiş", "text": "Kollarını hafif bükülü sabit tut. Üst makaradan barı kalçana doğru indir."},
+    "a1000000-0000-0000-0000-000000000051": {"name": "Sumo Deadlift", "title": "Geniş duruş yerden çekiş", "text": "Ayaklarını genişçe yerleştirip barı bacaklarının içinden kavra. Kalça ve dizlerden kontrollü doğrul."},
+    "a1000000-0000-0000-0000-000000000039": {"name": "T-Bar Row", "title": "T bar sırt çekişi", "text": "T bar tutacaklarını dengeli kavra. Gövdeni sabit tutarak barı göğse doğru çek."},
+    "a1000000-0000-0000-0000-000000000083": {"name": "Thruster", "title": "Barla çömelme ve itiş", "text": "Bar omuz önündeyken çömel. Kalkış ile baş üstü itişi bir arada eğitmenle çalış."},
+    "a2000000-0000-0000-0000-000000000088": {"name": "Tire Flip", "title": "Lastik çevirme", "text": "Bu hareket için uygun ekipmanı ve açık alanı eğitmenle kontrol et. Her tam çevirmeyi bir tekrar say."},
+    "a2000000-0000-0000-0000-000000000077": {"name": "Toes To Bar", "title": "Asılarak ayakları bara kaldırma", "text": "Sağlam barı kavra. Ayakları kontrollü yükseltme varyantını destekle öğren, sallanmaktan kaçın."},
+    "a2000000-0000-0000-0000-000000000096": {"name": "Trap Bar Deadlift", "title": "Altıgen barla yerden çekiş", "text": "Barın ortasında dengeli durup yan tutacakları kavra. Kalça ve dizlerden doğrul, toplam yüke barı ekle."},
+    "a2000000-0000-0000-0000-000000000057": {"name": "Tricep Dip", "title": "Arka kol paralel bar dips", "text": "Paralel barlarda gövdeni dik tut. Omuzlarını zorlamadan dirseklerini büküp aç."},
+    "a1000000-0000-0000-0000-000000000070": {"name": "Tricep Kickback", "title": "Tek dambılla arka kol açma", "text": "Bir elinle destek al. Dambıl tuttuğun kolda dirseğini kontrollü açıp bük."},
+    "a1000000-0000-0000-0000-000000000024": {"name": "Tricep Pushdown", "title": "Kabloda arka kol itişi", "text": "Üst makara tutacağını dirseklerini gövde yanında tutarak aşağı doğru it."},
+    "a2000000-0000-0000-0000-000000000089": {"name": "Turkish Get Up", "title": "Kettlebell ile yerden kalkış", "text": "Yerden kalkış aşamalarını önce ağırlıksız ve eğitmen eşliğinde öğren. İki tarafı ayrı kaydet."},
+    "a1000000-0000-0000-0000-000000000063": {"name": "Upright Row", "title": "Barla dik çekiş", "text": "Barı önde kavra. Omuzlarını zorlamadan gövdene yakın yukarı çek ve kontrollü indir."},
+    "a2000000-0000-0000-0000-000000000076": {"name": "V-Up", "title": "V mekik", "text": "Sırtüstü uzan. Gövdenle bacaklarını rahat edebildiğin kadar birbirine yaklaştırıp yavaşça geri dön."},
+    "a1000000-0000-0000-0000-000000000052": {"name": "Walking Lunge", "title": "Dambılla yürüyerek adım", "text": "İki dambılı yanlarında tutarak dönüşümlü adım at. Her bacağı ayrı say."},
+    "a2000000-0000-0000-0000-000000000085": {"name": "Wall Ball", "title": "Duvara top atışı", "text": "Uygun bir hedef ve açık alan seç. Topu kontrollü biçimde duvara atıp yakalama tekniğini eğitmenle öğren."},
+    "a2000000-0000-0000-0000-000000000078": {"name": "Weighted Sit Up", "title": "Ek ağırlıkla mekik", "text": "Tek ağırlığı göğsünde sabit tut. Boynunu çekmeden gövdeni kontrollü kaldır ve indir."},
+    "a2000000-0000-0000-0000-000000000009": {"name": "Wide Grip Lat Pulldown", "title": "Geniş tutuş üstten sırt çekişi", "text": "Barı rahat genişlikte kavra. Dirseklerini aşağı çekip barı üst göğse doğru indir."},
+    "a1000000-0000-0000-0000-000000000078": {"name": "Wood Chop", "title": "Kabloyla çapraz gövde çekişi", "text": "Tutacağı iki elle kavra. Kalça ve gövdeyi rahat bir aralıkta birlikte çevirip taraf değiştir."},
+    "a2000000-0000-0000-0000-000000000059": {"name": "Wrist Curl", "title": "Barla bilek bükme", "text": "Ön kollarını destekle. Barı yalnız bilek hareketiyle kontrollü kaldırıp indir."},
+    "a2000000-0000-0000-0000-000000000065": {"name": "Zottman Curl", "title": "Dönüşlü dambıl pazı bükme", "text": "İki dambılı avuçlar yukarı bakarken kaldır. Rahatça çevirip avuçlar aşağı bakarken kontrollü indir."},
+    "a2000000-0000-4000-8000-000000000001": {"name": "Running", "title": "Koşu", "text": "Aktif koşu süresini kaydet. Mola verdiğinde sayacı duraklat. Mesafeyi biliyorsan kilometre olarak ekle."},
+    "a2000000-0000-4000-8000-000000000002": {"name": "Treadmill", "title": "Koşu bandı", "text": "Bant durduktan sonra ekrandaki aktif süreyi ve kilometreyi kaydet. Mesafe birimini kontrol et."},
+    "a2000000-0000-4000-8000-000000000003": {"name": "Cycling", "title": "Bisiklet", "text": "Bisikletin harekette olduğu süreyi kaydet. Mesafe yoksa bu alanı boş bırakabilirsin."},
+    "a2000000-0000-4000-8000-000000000004": {"name": "Walking", "title": "Yürüyüş", "text": "Yürüdüğün süreyi ve biliyorsan mesafeyi kaydet. Ayrı yürüyüşler için yeni etap ekleyebilirsin."},
+    "a2000000-0000-4000-8000-000000000005": {"name": "Rowing Machine", "title": "Kürek makinesi", "text": "Ekrandaki aktif süreyi kaydet. Mesafeyi kilometreye çevir. Örneğin 500 m için 0,5 km gir."},
+    "a2000000-0000-4000-8000-000000000006": {"name": "Dumbbell Lunge", "title": "Dambılla öne adım", "text": "İki dambılı yanlarında tut. Dengeni koruyarak adım at ve geri dön. Tekrarları sağ ve sol bacak için ayrı gir."},
+};
+export function guideFor(ex:{id:string; name:string; isCustom?:boolean}){
+    const guide=catalogGuides[ex.id];
+    return !ex.isCustom && guide && guide.name===ex.name ? guide : undefined;
 }

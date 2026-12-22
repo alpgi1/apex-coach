@@ -1,20 +1,16 @@
+import { Alert } from 'react-native';
+import { PlanTargets, Targets, readTargets } from '../../src/components/workout/PlanTargets';
+import { useUserStore } from '../../src/store/userStore';
+import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Crypto from 'expo-crypto';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import {
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
-    Image,
-} from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View, Image } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import ExercisePickerModal from '../../src/components/workout/ExercisePickerModal';
 import { saveTemplate } from '../../src/services/storage/templateStorage';
-import { createTemplate as createTemplateApi } from '../../src/services/api/templateApi';
 import { useAuthStore } from '../../src/store/authStore';
 import { ExerciseMetadata, MuscleGroup } from '../../src/types/exercise.types';
 import { TemplateExercise, WorkoutTemplate } from '../../src/types/workout.types';
@@ -67,90 +63,71 @@ export default function CreateTemplateScreen() {
                 .map((e, idx) => ({
                     ...e,
                     templateExercise: { ...e.templateExercise, order: idx },
-                }))
+                })),
         );
     };
 
-    const updateExerciseField = (
-        id: string,
-        field: keyof Pick<TemplateExercise, 'targetSets' | 'targetRepsMin' | 'targetRepsMax' | 'targetRpe' | 'targetWeightKg'>,
-        raw: string
-    ) => {
-        const MAX: Partial<Record<typeof field, number>> = {
-            targetWeightKg: 500,
-            targetRepsMin: 100,
-            targetRepsMax: 100,
-            targetSets: 20,
-        };
-        let value = parseFloat(raw);
-        const max = MAX[field];
-        if (!isNaN(value) && max !== undefined && value > max) value = max;
-        setExercises((prev) =>
-            prev.map((e) =>
-                e.templateExercise.id === id
-                    ? { ...e, templateExercise: { ...e.templateExercise, [field]: isNaN(value) ? undefined : value } }
-                    : e
-            )
-        );
-    };
+    const [drafts, setDrafts] = useState<Targets>({});
+    const [unit] = useState(() => useUserStore.getState().weightUnit);
+    const [saving, setSaving] = useState(false);
 
     const handleSave = async () => {
         if (!canSave) return;
 
-        const muscleGroups: MuscleGroup[] = [
-            ...new Set(exercises.map((e) => e.exerciseMeta.primaryMuscleGroup)),
-        ];
+        if (saving) return;
+        setSaving(true);
+        try {
+            const muscleGroups: MuscleGroup[] = [
+                ...new Set(exercises.map((e) => e.exerciseMeta.primaryMuscleGroup)),
+            ];
 
-        const now = new Date().toISOString();
+            const now = new Date().toISOString();
 
-        const template: WorkoutTemplate = {
-            id: Crypto.randomUUID(),
-            name: templateName.trim(),
-            description: description.trim() || undefined,
-            exercises: exercises.map((e) => e.templateExercise),
-            primaryMuscleGroups: muscleGroups,
-            createdAt: now,
-            updatedAt: now,
-        };
+            const template: WorkoutTemplate = {
+                id: Crypto.randomUUID(),
+                name: templateName.trim(),
+                description: description.trim() || undefined,
+                exercises: readTargets(exercises, drafts, unit),
+                primaryMuscleGroups: muscleGroups,
+                createdAt: now,
+                updatedAt: now,
+            };
 
-        await saveTemplate(template);
+            await saveTemplate(template);
 
-        if (useAuthStore.getState().session) {
-            createTemplateApi({
-                name: template.name,
-                description: template.description,
-                exercises: template.exercises,
-                primaryMuscleGroups: template.primaryMuscleGroups,
-            }).catch((err) =>
-                console.warn('Backend template sync failed (non-blocking):', err)
+            router.back();
+        } catch (e) {
+            Alert.alert(
+                'Plan kaydedilemedi',
+                e instanceof Error && e.message.includes(' · ')
+                    ? e.message
+                    : 'Hedefleri kontrol edip yeniden dene.',
             );
+            setSaving(false);
         }
-
-        router.back();
     };
 
     /* ══════════════════════════ ui ═════════════════════════════ */
 
     return (
-        <SafeAreaView className="flex-1 bg-[#1A1A1A]">
-
+        <SafeAreaView className="flex-1 bg-surface">
             {/* ── SECTION 1 — HEADER ────────────────────────── */}
             <View className="flex-row items-center justify-between px-4 py-3">
                 <Pressable
                     onPress={() => router.back()}
-                    className="w-10 h-10 items-center justify-center rounded-full bg-[#242424] active:opacity-70"
+                    className="w-11 h-11 items-center justify-center rounded-full bg-soft active:opacity-70"
                 >
-                    <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+                    <Ionicons name="chevron-back" size={22} color={Colors.ink} />
                 </Pressable>
 
-                <Text className="text-white text-lg font-bold">Create Workout Plan</Text>
+                <Text className="text-ink text-lg font-bold">Yeni plan</Text>
 
                 <Pressable
                     onPress={handleSave}
-                    disabled={!canSave}
+                    disabled={saving || !canSave}
                     className={`px-4 py-2 active:opacity-70 ${!canSave ? 'opacity-40' : ''}`}
                 >
-                    <Text className="text-[#FF6000] font-semibold text-base">Save</Text>
+                    <Text className="text-brand font-semibold text-base">Kaydet</Text>
                 </Pressable>
             </View>
 
@@ -160,56 +137,56 @@ export default function CreateTemplateScreen() {
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
             >
-
                 {/* ── SECTION 2 — TEMPLATE NAME ─────────────── */}
                 <View className="mb-4">
-                    <Text className="text-[#8E8E93] text-xs font-semibold uppercase tracking-wider mb-2">
-                        Plan Name
+                    <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
+                        Plan adı
                     </Text>
                     <TextInput
                         value={templateName}
                         onChangeText={setTemplateName}
-                        placeholder="e.g. Push Day A"
-                        placeholderTextColor="#8E8E93"
-                        className="bg-[#242424] rounded-xl px-4 py-3.5 text-white text-base"
+                        accessibilityLabel="Plan adı"
+                        maxLength={100}
+                        placeholder="Örn. Üst vücut A"
+                        placeholderTextColor={Colors.muted}
+                        className="bg-soft rounded-xl px-4 py-3.5 text-ink text-base"
                     />
                 </View>
 
                 {/* ── SECTION 3 — DESCRIPTION ───────────────── */}
                 <View className="mb-6">
-                    <Text className="text-[#8E8E93] text-xs font-semibold uppercase tracking-wider mb-2">
-                        Description (optional)
+                    <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
+                        Açıklama (isteğe bağlı)
                     </Text>
                     <TextInput
                         value={description}
                         onChangeText={setDescription}
-                        placeholder="e.g. Heavy upper body focus"
-                        placeholderTextColor="#8E8E93"
+                        accessibilityLabel="Plan açıklaması"
+                        placeholder="Örn. Omuz ve sırt çalışması"
+                        placeholderTextColor={Colors.muted}
                         multiline
                         numberOfLines={3}
                         textAlignVertical="top"
-                        className="bg-[#242424] rounded-xl px-4 py-3.5 text-white text-base"
+                        className="bg-soft rounded-xl px-4 py-3.5 text-ink text-base"
                     />
                 </View>
 
                 {/* ── SECTION 4 — EXERCISES ─────────────────── */}
                 <View className="flex-row items-center justify-between mb-3">
-                    <Text className="text-white text-lg font-bold">
-                        Exercises{exercises.length > 0 ? ` (${exercises.length})` : ''}
+                    <Text className="text-ink text-lg font-bold">
+                        Hareketler{exercises.length > 0 ? ` (${exercises.length})` : ''}
                     </Text>
                 </View>
 
                 {exercises.map((entry) => {
                     const { templateExercise: te, exerciseMeta: meta } = entry;
                     return (
-                        <View key={te.id} className="bg-[#242424] rounded-2xl p-4 mb-3">
-
+                        <View key={te.id} className="bg-soft rounded-2xl p-4 mb-3">
                             {/* Exercise header row */}
                             <View className="flex-row items-start justify-between mb-3">
                                 <View className="flex-row items-center flex-1 mr-2">
-
                                     {/* Circular GIF or fallback icon */}
-                                    <View className="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#F5F5F5] border border-white/10 mr-3 shrink-0">
+                                    <View className="w-[52px] h-[52px] rounded-full overflow-hidden bg-[#F5F5F5] border border-line mr-3 shrink-0">
                                         {meta.gifUrl ? (
                                             <Image
                                                 source={{ uri: meta.gifUrl }}
@@ -217,18 +194,22 @@ export default function CreateTemplateScreen() {
                                                 resizeMode="cover"
                                             />
                                         ) : (
-                                            <View className="w-full h-full bg-[#1A1A1A] items-center justify-center">
-                                                <Ionicons name="barbell-outline" size={22} color="rgba(255,255,255,0.3)" />
+                                            <View className="w-full h-full bg-surface items-center justify-center">
+                                                <Ionicons
+                                                    name="barbell-outline"
+                                                    size={22}
+                                                    color={Colors.muted}
+                                                />
                                             </View>
                                         )}
                                     </View>
 
                                     <View className="flex-1 shrink">
-                                        <Text className="text-white font-bold text-base mb-1" numberOfLines={2}>
+                                        <Text className="text-ink font-bold text-base mb-1" numberOfLines={2}>
                                             {meta.name}
                                         </Text>
-                                        <View className="bg-[#3A3A3C] rounded-full px-2.5 py-0.5 self-start">
-                                            <Text className="text-[#8E8E93] text-xs font-semibold">
+                                        <View className="bg-line rounded-full px-2.5 py-0.5 self-start">
+                                            <Text className="text-muted text-xs font-semibold">
                                                 {formatLabel(meta.primaryMuscleGroup)}
                                             </Text>
                                         </View>
@@ -236,95 +217,43 @@ export default function CreateTemplateScreen() {
                                 </View>
                                 <Pressable
                                     onPress={() => handleRemoveExercise(te.id)}
-                                    className="w-8 h-8 items-center justify-center active:opacity-70"
+                                    className="w-11 h-11 items-center justify-center active:opacity-70"
                                 >
-                                    <Ionicons name="trash-outline" size={18} color="#FF3B30" />
+                                    <Ionicons name="trash-outline" size={18} color={Colors.negative} />
                                 </Pressable>
                             </View>
 
-                            {/* Sets / Reps Min / Reps Max / KG */}
-                            <View className="flex-row gap-2 mb-2">
-                                <View className="flex-1">
-                                    <Text className="text-[#8E8E93] text-xs text-center mb-1">Sets</Text>
-                                    <TextInput
-                                        value={te.targetSets > 0 ? String(te.targetSets) : ''}
-                                        onChangeText={(v) => updateExerciseField(te.id, 'targetSets', v)}
-                                        keyboardType="numeric"
-                                        placeholder="3"
-                                        placeholderTextColor="#8E8E93"
-                                        className="bg-[#1A1A1A] rounded-lg text-white text-center py-2 text-base"
-                                    />
-                                </View>
-                                <View className="flex-1">
-                                    <Text className="text-[#8E8E93] text-xs text-center mb-1">Reps Min</Text>
-                                    <TextInput
-                                        value={te.targetRepsMin > 0 ? String(te.targetRepsMin) : ''}
-                                        onChangeText={(v) => updateExerciseField(te.id, 'targetRepsMin', v)}
-                                        keyboardType="numeric"
-                                        placeholder="8"
-                                        placeholderTextColor="#8E8E93"
-                                        className="bg-[#1A1A1A] rounded-lg text-white text-center py-2 text-base"
-                                    />
-                                </View>
-                                <View className="flex-1">
-                                    <Text className="text-[#8E8E93] text-xs text-center mb-1">Reps Max</Text>
-                                    <TextInput
-                                        value={te.targetRepsMax != null ? String(te.targetRepsMax) : ''}
-                                        onChangeText={(v) => updateExerciseField(te.id, 'targetRepsMax', v)}
-                                        keyboardType="numeric"
-                                        placeholder="12"
-                                        placeholderTextColor="#8E8E93"
-                                        className="bg-[#1A1A1A] rounded-lg text-white text-center py-2 text-base"
-                                    />
-                                </View>
-                                <View className="flex-1">
-                                    <Text className="text-[#8E8E93] text-xs text-center mb-1">KG</Text>
-                                    <TextInput
-                                        value={te.targetWeightKg != null ? String(te.targetWeightKg) : ''}
-                                        onChangeText={(v) => updateExerciseField(te.id, 'targetWeightKg', v)}
-                                        keyboardType="decimal-pad"
-                                        placeholder="—"
-                                        placeholderTextColor="#8E8E93"
-                                        className="bg-[#1A1A1A] rounded-lg text-white text-center py-2 text-base"
-                                    />
-                                </View>
-                            </View>
-
-                            {/* RPE target (optional) */}
-                            <View className="flex-row items-center gap-2">
-                                <Text className="text-[#8E8E93] text-xs">Target RPE (optional)</Text>
-                                <TextInput
-                                    value={te.targetRpe != null ? String(te.targetRpe) : ''}
-                                    onChangeText={(v) => updateExerciseField(te.id, 'targetRpe', v)}
-                                    keyboardType="numeric"
-                                    placeholder="8"
-                                    placeholderTextColor="#8E8E93"
-                                    className="bg-[#1A1A1A] rounded-lg text-white text-center py-1.5 text-sm w-16"
-                                />
-                            </View>
+                            <PlanTargets
+                                te={te}
+                                meta={meta}
+                                unit={unit}
+                                values={drafts[te.id]}
+                                onChange={(next) => {
+                                    setDrafts((prev) => ({ ...prev, [te.id]: next }));
+                                }}
+                            />
                         </View>
                     );
                 })}
 
-                {/* + Add Exercise button */}
+                {/* + Hareket ekle button */}
                 <Pressable
                     onPress={() => setIsPickerVisible(true)}
-                    className="border border-[#FF6000] rounded-full py-3 items-center mb-6 active:opacity-70"
+                    className="border border-brand rounded-full py-3 items-center mb-6 active:opacity-70"
                 >
-                    <Text className="text-[#FF6000] font-bold text-sm">+ Add Exercise</Text>
+                    <Text className="text-brand font-bold text-sm">+ Hareket ekle</Text>
                 </Pressable>
 
                 {/* ── SECTION 5 — SAVE BUTTON ───────────────── */}
                 <Pressable
                     onPress={handleSave}
-                    disabled={!canSave}
-                    className={`bg-[#FF6000] rounded-full h-[52px] items-center justify-center active:opacity-80 ${
+                    disabled={saving || !canSave}
+                    className={`bg-brand rounded-full h-[52px] items-center justify-center active:opacity-80 ${
                         !canSave ? 'opacity-50' : ''
                     }`}
                 >
-                    <Text className="text-white font-bold text-base">Save Plan</Text>
+                    <Text className="text-white font-bold text-base">Planı kaydet</Text>
                 </Pressable>
-
             </ScrollView>
 
             {/* ── EXERCISE PICKER MODAL ─────────────────────── */}
@@ -333,7 +262,6 @@ export default function CreateTemplateScreen() {
                 onClose={() => setIsPickerVisible(false)}
                 onSelectExercise={handleExerciseSelect}
             />
-
         </SafeAreaView>
     );
 }

@@ -1,0 +1,140 @@
+Apex Coach · 4b84181 üzerine yerel denemeler
+Deneme hesapları ve sentetik kayıtlar kullanıldı. Canlı dış hizmet çağrısı yok.
+
+1. npm run check · TypeScript, Node 24 ve kapsam eşleşmesi
+scripts/*.test.mjs scripts/regression.cjs scripts/*.test.cjs
+
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ No signed-in or signed-out account can claim unowned legacy rows (77.750824ms)
+✔ Disk full, damaged file and wrong ownership surface errors and preserve original rows (22.942742ms)
+✔ Purge clears chats, drafts, profile, conflicts only for selected account (68.196264ms)
+✔ Profile restore never replaces actions with data (1.420834ms)
+✔ SecureStore write and delete failures are retryable, no secret in registry (13.248772ms)
+✔ Auth timeout, retry, token refresh and late account replies (208.601714ms)
+✔ Account deletion distinguishes complete, retryable, unknown and unrelated locks (14.305468ms)
+✔ Thirty simulated dropped replies retain the original ID and choice across restarts (590.596921ms)
+✔ Actual coach sheet starts with no history or training. Cancel sends no request and saves nothing (888.507777ms)
+✔ Interrupted approved cleanup resumes after sign-out without opening the next account (158.745105ms)
+react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
+✔ all 190 guides bound by exact identity, Turkish aliases, explicit metrics and safe reporting (137.131833ms)
+✔ archive is explicit, survives bundled refresh and retains favorites and existing ids (74.59167ms)
+✔ same-name custom movements have independent profiles, archive flags and account ownership (70.49982ms)
+✔ pending exercise wins until conflict is resolved, stale archive ignored (164.082142ms)
+✔ hook ignores stale results on rapid searches and reopen, then retries read failures (727.832765ms)
+✔ stale editor, archive and account switch cannot overwrite or resurrect a pulled change (150.973133ms)
+✔ featured plans save all sessions and outbox records atomically, reject late confirmation (310.529035ms)
+✔ Dambıl press · el başına (30.459388ms)
+✔ Dambıl press · toplam (10.030369ms)
+✔ Dambıl press · virgüllü giriş (1.315568ms)
+✔ Barbell Bench Press (9.757706ms)
+✔ Goblet Squat · tek dambıl (0.272062ms)
+✔ Tek kol row (0.987346ms)
+✔ Dönüşümlü curl (0.151653ms)
+✔ Lunge · iki dambıl (1.418958ms)
+✔ Barfiks · vücut ağırlığı (0.207415ms)
+✔ Ek yükle barfiks (9.047639ms)
+✔ Destekli barfiks (1.456351ms)
+✔ Plank (0.177175ms)
+✔ Yüklü taşıma (1.779452ms)
+✔ Koşu · duraklamalı (1.260217ms)
+✔ Kardiyo · yalnız süre (0.113394ms)
+✔ kg and lb round trip, invalid and ambiguous measurements (154.131821ms)
+✔ catalog aliases, guide identity, favorites, Turkish search and partial refresh (242.539916ms)
+✔ draft recovery, atomic failure and account separation (69.973704ms)
+✔ 15 metric records survive database and payload round trips (122.417824ms)
+✔ templates allow equal names, fixed ranges and preserve prior version after failure (32.791004ms)
+✔ 501 remote sessions with identical timestamps, 6 pages, three SQL reads (328.012198ms)
+✔ offline create, restart, response lost, remote id mapping, deletion and stale fetch (42.148748ms)
+✔ remote deletion wins over a stale workout page (22.972501ms)
+✔ active store prevents replacement, delete renumbers sets and exercises (4.229617ms)
+✔ bodyweight heatmap excludes warmups, incomplete sets and cardio (0.679039ms)
+✔ separate max and estimate source sessions, high reps and multi-session advice (36.626389ms)
+✔ same local day upserts, pending wins, clearing account also removes drafts and chat (123.731617ms)
+✔ chat body is bounded and private by default (10.293414ms)
+✔ 1000 records, 10 cursor pages, deleted head and equal timestamps (1191.106432ms)
+✔ new account ignores late response from old account (101.912599ms)
+✔ restart relinks a historical alias and keeps the original load (34.215255ms)
+✔ cardio target survives remote plan, deleted template and archived session (34.984052ms)
+✔ 100 lb stays 100 lb and records fall back to the next actual set (1.54255ms)
+✔ stale plan update preserves both copies and changing accounts invalidates the resolution (56.931805ms)
+✔ stale editor cannot overwrite a refresh, remote delete preserves pending rename for review (35.502852ms)
+✔ same-day weight conflict rebases on explicit choice, retries with one operation id (34.073476ms)
+✔ local week handles DST, heat-up only excluded, targeted history query and skipped snapshots (22.464364ms)
+✔ full body is separate, secondary muscles have no artificial volume (1.216013ms)
+✔ advice traces sources and isolates goals, missing effort, load modes and local calendar context (5.162878ms)
+✔ short plan never mutates the saved routine or cuts a locked block (26.024279ms)
+✔ record scan is paged, cancellable and separates assisted loads (8.081174ms)
+✔ station and missing distance keep time comparisons separate on device and after transfer (45.456697ms)
+✔ decision checks all working sets in two comparable sessions and explains missing effort (2.007369ms)
+✔ migration, invalid values and overnight quiet hours use inclusive start and exclusive end (5.619649ms)
+✔ multiple weekdays, serialized edits, stable identifiers and legacy id cleanup (46.934614ms)
+✔ no repeated permission prompts, rollback after partial failure and account change (37.666527ms)
+(node:35993) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://src/utils/setEntry.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ only specifically supported bilateral dumbbell variants offer per-hand entry (2.026852ms)
+✔ input unit changes do not alter total load (7.799127ms)
+✔ bodyweight reps can omit external load or include extra weight (3.332271ms)
+✔ invalid input and loads above the total limit are rejected (0.329937ms)
+✔ a snapshot excludes drafts, retains warmups and uses working and drop sets for volume (6.001161ms)
+(node:36007) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file://src/utils/workoutClock.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ active time uses unrounded milliseconds across manual pauses and restores (12.36322ms)
+✔ four rounds, including a manual pause during rest, without background ticks (29.767701ms)
+✔ atomic confirmation, duplicate tap, actual rest, undo, expired timer (1.580825ms)
+✔ custom names do not inherit catalog metrics and stable profile survives rename (2.161346ms)
+✔ legacy dumbbell preview preserves explicit modes and noneligible sets (12.341925ms)
+✔ local date selection validates leap days and includes the final second, undo preserves other dates (6.407243ms)
+✔ equipment replacement is session-only, resets load, restores originals and never rewrites entered sets (0.920612ms)
+✔ unit summaries keep pounds for load and carry work, and preserve half-thousandth pair entries (8.710891ms)
+✔ confirming a second set settles the previous timer, undo of another set leaves it intact (2.334065ms)
+✔ station labels remain in the draft, trim when saved and clear on equipment changes (0.698574ms)
+ℹ tests 78
+ℹ suites 0
+ℹ pass 78
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 7499.388363
+48/48 findings, 15/15 metric examples, 13/13 release scenarios, 9/9 coach rules, 4/4 experiments
+Scope only. See separate test runs for behaviour. {'Temel test geçti': 45, 'Kısmi': 2, 'Platform kararı': 1}
+190/190 offline guides, 7 movement covers, 6 unique photo sources
+
+2. Spring Boot · JDK 21 · Boş PostgreSQL 17
+Successfully applied 20 migrations to schema "public", now at version v20 (execution time 00:00.589s)
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 47.71 s -- in com.apexcoach.api.ExerciseCatalogTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.032 s -- in com.apexcoach.api.WorkoutIntegrityTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.256 s -- in com.apexcoach.api.service.PersonalRecordServiceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.325 s -- in com.apexcoach.api.service.WorkoutServiceTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.160 s -- in com.apexcoach.api.service.CoachPrivacyTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.040 s -- in com.apexcoach.api.service.AccountLifecycleTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.559 s -- in com.apexcoach.api.SyncVersionTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.240 s -- in com.apexcoach.api.controller.WorkoutControllerTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in com.apexcoach.api.SetMetricTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s -- in com.apexcoach.api.ApexCoachApiApplicationTests
+[INFO] Tests run: 44, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+3. Expo export · Hermes
+_expo/static/js/android/entry-4ca3df8a7266ca11705a61f0cd6c45d9.hbc (6.83 MB)
+_expo/static/js/ios/entry-c6615c109527285396863b1fef9dda50.hbc (6.83 MB)
+
+4. Chromium · React Native Web · SQLite bellekte · deneme API’si
+Kuvvet ve kardiyo ekranlarında 320 ve 390 piksel düzenleri denendi. Sayaç başlatıldı ve duraklatıldı. 12 dakika / 2 km elle girildi. Hesaplanan tempo 6 dakika/km. Onay sonrası taslak silindi.
+Web uyarlaması, yerel mobil modülleri desteklemeyen tarayıcıda bazı özellik ve olay uyarıları verdi. Bu deney gerçek iOS veya Android etkileşimini doğrulamaz.
+RUN OK
+[{'weightKg': 25, 'reps': 10, 'isCompleted': 1}, {'weightKg': 25, 'reps': 10, 'isCompleted': 1}]
+[{'volumeKg': 500}]
+DB OK
+
+5. 320 piksel ve iki kat metin · tarayıcıda benzetim
+LARGE 1. set ağırlık {'x': 92, 'y': 321, 'width': 190, 'height': 48}
+LARGE 1. set tekrar {'x': 38, 'y': 405, 'width': 244, 'height': 48}
+LARGE 1. set zorluk seç {'x': 38, 'y': 481, 'width': 190, 'height': 48}
+LARGE 1. set kaydet {'x': 237, 'y': 466, 'width': 48, 'height': 48}
+Tabs [70, 70, 70, 70, 70]
+LARGE OK

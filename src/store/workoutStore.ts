@@ -1,3 +1,4 @@
+import { useUserStore } from './userStore';
 import * as Crypto from 'expo-crypto';
 import { create } from 'zustand';
 import { ExerciseLog, WorkoutSession, WorkoutSet } from '../types/workout.types';
@@ -5,10 +6,15 @@ import { ExerciseLog, WorkoutSession, WorkoutSet } from '../types/workout.types'
 interface WorkoutStoreState {
     activeSession: WorkoutSession | null;
     isWorkoutActive: boolean;
+    historyRevision: number;
+    draftError: boolean;
+    localReset: number;
 
-    startSession: (name: string) => void;
-    endSession: () => void;
+    startSession: (name: string, logs?: ExerciseLog[]) => boolean;
+    replaceLog: (log: ExerciseLog) => void;
+    clearSession: () => void;
     setSessionNotes: (notes: string) => void;
+    setStation: (logId: string, station: string) => void;
     addExerciseLog: (log: ExerciseLog) => void;
     addSet: (exerciseLogId: string, set: WorkoutSet) => void;
     insertSetAtStart: (exerciseLogId: string, set: WorkoutSet) => void;
@@ -18,18 +24,23 @@ interface WorkoutStoreState {
     reorderLogs: (fromIndex: number, toIndex: number) => void;
 }
 
-export const useWorkoutStore = create<WorkoutStoreState>((set) => ({
+export const useWorkoutStore = create<WorkoutStoreState>((set, get) => ({
     activeSession: null,
+    historyRevision: 0,
+    draftError: false,
+    localReset: 0,
     isWorkoutActive: false,
 
-    startSession: (name: string) => {
+    startSession: (name, logs = []) => {
+        if (get().isWorkoutActive || !name.trim()) return false;
         const newSession: WorkoutSession = {
+            unit: useUserStore.getState().weightUnit,
             id: Crypto.randomUUID(),
-            name,
+            name: name.trim().slice(0, 100),
             startTime: new Date().toISOString(),
             endTime: null,
             volumeKg: 0,
-            logs: [],
+            logs,
             averageRPE: null,
         };
 
@@ -37,43 +48,26 @@ export const useWorkoutStore = create<WorkoutStoreState>((set) => ({
             activeSession: newSession,
             isWorkoutActive: true,
         });
+        return true;
     },
 
-    endSession: () => {
-        set((state) => {
-            if (!state.activeSession) return state;
+    replaceLog: (log) =>
+        set(({ activeSession }) =>
+            activeSession
+                ? {
+                      activeSession: {
+                          ...activeSession,
+                          logs: activeSession.logs.map((l) => (l.id === log.id ? log : l)),
+                      },
+                  }
+                : {},
+        ),
+    clearSession: () => set({ activeSession: null, isWorkoutActive: false }),
 
-            let totalVolumeKg = 0;
-            let totalRpe = 0;
-            let rpeCount = 0;
-
-            for (const log of state.activeSession.logs) {
-                for (const workoutSet of log.sets) {
-                    if (workoutSet.isCompleted && (workoutSet.setType === 'WORKING' || workoutSet.setType === 'DROP')) {
-                        totalVolumeKg += workoutSet.weightKg * workoutSet.reps;
-
-                        if (workoutSet.rpe) {
-                            totalRpe += workoutSet.rpe;
-                            rpeCount++;
-                        }
-                    }
-                }
-            }
-
-            const averageRPE = rpeCount > 0 ? Number((totalRpe / rpeCount).toFixed(1)) : null;
-
-            return {
-                activeSession: {
-                    ...state.activeSession,
-                    endTime: new Date().toISOString(),
-                    volumeKg: totalVolumeKg,
-                    averageRPE,
-                },
-                isWorkoutActive: false,
-            };
-        });
+    setStation: (logId, station) => {
+        const log = get().activeSession?.logs.find((row) => row.id === logId);
+        if (log) get().replaceLog({ ...log, station: station.slice(0, 40) || undefined });
     },
-
     setSessionNotes: (notes: string) => {
         set((state) => {
             if (!state.activeSession) return state;
@@ -153,7 +147,14 @@ export const useWorkoutStore = create<WorkoutStoreState>((set) => ({
                 return { ...log, sets: filtered };
             });
 
-            return { activeSession: { ...state.activeSession, logs: updatedLogs } };
+            return {
+                activeSession: {
+                    ...state.activeSession,
+                    resting:
+                        state.activeSession.resting?.setId === setId ? undefined : state.activeSession.resting,
+                    logs: updatedLogs,
+                },
+            };
         });
     },
 
@@ -183,10 +184,17 @@ export const useWorkoutStore = create<WorkoutStoreState>((set) => ({
     removeLog: (logId: string) => {
         set((state) => {
             if (!state.activeSession) return state;
+            const { resting, skipped } = state.activeSession;
+            const removed = state.activeSession.logs.find((log) => log.id === logId);
+            if (!removed) return state;
             return {
                 activeSession: {
                     ...state.activeSession,
-                    logs: state.activeSession.logs.filter((l) => l.id !== logId),
+                    resting: removed.sets.some((s) => s.id === resting?.setId) ? undefined : resting,
+                    skipped: removed.target ? [...(skipped ?? []), removed.target] : skipped,
+                    logs: state.activeSession.logs
+                        .filter((l) => l.id !== logId)
+                        .map((log, order) => ({ ...log, order })),
                 },
             };
         });
@@ -196,6 +204,7 @@ export const useWorkoutStore = create<WorkoutStoreState>((set) => ({
         set((state) => {
             if (!state.activeSession) return state;
             const logs = [...state.activeSession.logs];
+            if (!logs[fromIndex] || !logs[toIndex] || fromIndex === toIndex) return state;
             const [moved] = logs.splice(fromIndex, 1);
             logs.splice(toIndex, 0, moved);
             const reordered = logs.map((log, i) => ({ ...log, order: i }));

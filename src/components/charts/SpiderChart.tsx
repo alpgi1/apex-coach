@@ -1,4 +1,5 @@
-import { View } from 'react-native';
+import { Colors } from '../../constants/theme';
+import { View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Polygon, Text as SvgText } from 'react-native-svg';
 
 interface SpiderChartProps {
@@ -12,15 +13,16 @@ interface SpiderChartProps {
 
 export default function SpiderChart({
     data,
-    size = 320,
+    size: requestedSize = 320,
     rings = 4,
-    fillColor = '#FF6000',
+    fillColor = Colors.brand,
     fillOpacity = 0.25,
-    strokeColor = '#FF6000',
+    strokeColor = Colors.brand,
 }: SpiderChartProps) {
+    const size = Math.min(requestedSize, Math.max(210, useWindowDimensions().width - 70));
     const cx = size / 2;
     const cy = size / 2;
-    const radius = size / 2 - 65; // padding for labels
+    const radius = size / 2 - 69; // padding for labels
     const sides = data.length;
 
     if (sides === 0) return null;
@@ -35,8 +37,7 @@ export default function SpiderChart({
 
     /** Builds a polygon points string for a ring at a given fraction of the radius. */
     const ringPoints = (fraction: number): string =>
-        Array.from({ length: sides }, (_, i) => getPoint(i, radius * fraction).join(','))
-            .join(' ');
+        Array.from({ length: sides }, (_, i) => getPoint(i, radius * fraction).join(',')).join(' ');
 
     /** Data polygon points. */
     const dataPoints = data
@@ -69,7 +70,7 @@ export default function SpiderChart({
                         key={`ring-${r}`}
                         points={ringPoints((r + 1) / rings)}
                         fill="none"
-                        stroke="rgba(255,255,255,0.1)"
+                        stroke={Colors.muted}
                         strokeWidth={1}
                     />
                 ))}
@@ -84,7 +85,7 @@ export default function SpiderChart({
                             y1={cy}
                             x2={x}
                             y2={y}
-                            stroke="rgba(255,255,255,0.1)"
+                            stroke={Colors.muted}
                             strokeWidth={1}
                         />
                     );
@@ -103,15 +104,7 @@ export default function SpiderChart({
                 {data.map((d, i) => {
                     const normalized = d.value / maxValue;
                     const [x, y] = getPoint(i, radius * normalized);
-                    return (
-                        <Circle
-                            key={`dot-${i}`}
-                            cx={x}
-                            cy={y}
-                            r={3}
-                            fill={strokeColor}
-                        />
-                    );
+                    return <Circle key={`dot-${i}`} cx={x} cy={y} r={3} fill={strokeColor} />;
                 })}
 
                 {/* Labels */}
@@ -123,7 +116,7 @@ export default function SpiderChart({
                             key={`label-${i}`}
                             x={x + ox}
                             y={y + oy}
-                            fill="rgba(255,255,255,0.7)"
+                            fill={Colors.muted}
                             fontSize={11}
                             fontWeight="600"
                             textAnchor={getTextAnchor(i)}
@@ -135,7 +128,7 @@ export default function SpiderChart({
                 })}
 
                 {/* Center dot */}
-                <Circle cx={cx} cy={cy} r={2} fill="rgba(255,255,255,0.2)" />
+                <Circle cx={cx} cy={cy} r={2} fill={Colors.muted} />
             </Svg>
         </View>
     );

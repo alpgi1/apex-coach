@@ -1,0 +1,26 @@
+Y01|190 kayıt, 190 yerel yönerge ve eski kimlik eşlemeleri denetlendi. İlk hesap girişi için ağ gerekir. Cihazda tekrar açılış bekliyor.
+Y02|Sıfır dış yükle 12 tekrar ve ısı haritasında çalışma seti sınandı. İsteğe bağlı RPE boşken cihazda da dene.
+Y03|15 ölçüm örneği geçti. 12,5 kg/el ile 25 kg toplam arasında geçildi. İki setin hacmi 500 kg oldu.
+Y04|Virgül, nokta, hatalı sayı, sınır ve hızlı çift onay sınandı. Farklı klavye düzenlerini cihazda dene.
+Y05|Üç satırdan iki onaylı set yazıldı. Yeniden sıralama, atlanan hedef ve nedeni korundu. Cihazda bitişten geri dönmeyi sına.
+Y06|Yabancı anahtar hatası işlemden geri döndü. Dolu disk, bozuk dosya ve yeniden açılış testleri geçti. İşletim sisteminin süreci kapatması ayrıca denenmeli.
+Y07|Ağ kesintisi ve kaybolan POST yanıtı taklit edildi. Oluşturma tekrarı yeni sürümü ezemiyor. Fiziksel cihazda uçak modunu dene.
+Y08|Silme günlüğü ve gecikmiş indirme test edildi. Silinen planın bekleyen yerel değişikliği yeni bir kopya olarak korunabiliyor.
+Y09|Aynı adlı iki plan, eskimiş düzenleme, başka cihazda silme, kopyalama ve değişen sürüme karşı güncelleme reddi sınandı.
+Y10|501 ve 1000 kayıt, sayfalama, geç yanıt, yaz saati, hesap ayrımı sınandı. Orta sınıf cihazda süre ve bellek ölçümü bekliyor.
+Y11|12 dk, 2 km, duraklatma ve 6 dk/km doğrulandı. Çalışma ve mola aralıklarında dört tur taklit edildi. Sistem kilidinde tekrar dene.
+Y12|Kapsam seçimi, iptalde sıfır ağ isteği, son 12 mesaj ve 30 yanıt kaybı sınandı. Canlı sağlayıcı ve çökme penceresi açık.
+Y13|320 ve 390 piksel ile iki kat yazı denemesi yapıldı. Dört set kontrolü en az 48 piksel. Ekran okuyucu ve işletim sistemi yazı ölçeği cihazda tekrar ölçülmeli.
+K01|Geçmiş boşsa önceki performans üretilmiyor. Yalnız plan hedefi gösterilebilir.
+K02|Sıfır yükle 12 barfiks hesaplandı. Destek miktarı ayrı tutuluyor. Kayıt otomatik yük artışına yol açmıyor.
+K03|Kullanıcı eski dambıl kayıtlarını seçip el başına yorumun hacim etkisini görebilir. Ham yük ve rekor değişmez. Belirsiz eski kayıtta yük önerisi verilmez.
+K04|İstasyon veya parkur etiketi öneri ve rekoru ayırıyor. Aynı etikette kaydı yoksa öneri boş. Etiket boş bırakılırsa iki aynı makine ayırt edilemez.
+K05|Aynı yükte ve hedefte son iki seansın tüm çalışma setleri, tekrar üst sınırı ve RPE kontrol edilir. Bilinen ekipman adımı yoksa sayısal öneri üretilmez.
+K06|Eksik RPE ve aralık dışı setler ayrı açıklanır. Kullanılabilir ağırlık listesi tanımlı olmadığı için otomatik değişiklik yok.
+K07|Destek seviyeleri ayrı. Süreli blok ve kardiyo için benzer hedefler, aktif süre ve tur biçimi karşılaştırılır.
+K08|Mesafe yokken süreler gösterilir, tempo üretilmez. Park ve salon etiketlerinin karışmadığı sınandı.
+K09|Yerel kurallar cihazda çalışıyor. Sohbet ekranında iptal testi sıfır ağ çağrısıyla sonuçlandı. Gerçek sağlayıcı koşullarını ayrıca denetle.
+D01|Eski dambıl deneyi tarih aralığı, satır seçimi, hacim farkı ve geri alma içeriyor. Seçim bu cihazda saklanır. Ham kayıt ve grafikler değişmez. Beş katılımcıyla yanlış seçimleri ölç.
+D02|Öneride seans tarihi ve kaynak set açılıyor. RPE değişimi gerçek hedefe yazılmadan hesaplanıyor. Kullanıcının kuralı kendi sözcükleriyle açıklayabildiğini kontrol et.
+D03|45 dakikalık örnek plan 25 dakikaya sığdırıldı. Kilit korundu. Bütün hareketler kilitliyken işlem reddedildi. Asıl plan sabit kalır. Tahminle gerçekleşen süreyi karşılaştır.
+D04|Giriş yapılmamış harekette uygun ekipman alternatifi seçilebilir. Gerekçe, önceki hareket ve yeni ekipman saklanır. Yük sıfırlanır. İlk harekete dönüşü salonda dene.
