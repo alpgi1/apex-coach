@@ -2,6 +2,12 @@ name: Apex checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      asc_app_id:
+        description: "App Store Connect numeric Apple ID (optional if ASC_APP_ID is configured)"
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -44,3 +50,67 @@ jobs:
           cache: maven
       - run: bash mvnw --batch-mode test
         working-directory: backend
+  testflight:
+    name: iOS / TestFlight
+    needs: [mobile, backend]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    concurrency:
+      group: ios-testflight-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check mobile changes and release configuration
+        id: release
+        env:
+          BEFORE: ${{ github.event.before }}
+          HAS_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+          APP_ID: ${{ inputs.asc_app_id || vars.ASC_APP_ID || secrets.ASC_APP_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && git rev-parse --verify --quiet "$BEFORE^{commit}" >/dev/null &&
+             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- app src assets ios plugins patches package.json package-lock.json eas.json app.json 'app.config.*' '*.config.*' global.css; then
+            echo "No mobile changes. No build requested." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          missing=()
+          if [[ "$HAS_TOKEN" != true ]]; then missing+=(EXPO_TOKEN); fi
+          if [[ ! "$APP_ID" =~ ^[1-9][0-9]+$ ]]; then missing+=(ASC_APP_ID); fi
+          if (( ${#missing[@]} )); then
+            msg="TestFlight not started. Configure ${missing[*]} in Settings > Secrets and variables > Actions. See docs/testflight.md."
+            echo "::warning::$msg"
+            echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+            exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.release.outputs.ready == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Prepare production profile
+        if: steps.release.outputs.ready == 'true'
+        env:
+          APP_ID: ${{ inputs.asc_app_id || vars.ASC_APP_ID || secrets.ASC_APP_ID }}
+        run: |
+          npm ci
+          npm install --prefix "$RUNNER_TEMP/eas" --no-audit --no-fund eas-cli@28.5.0
+          node <<'NODE'
+          const fs = require('node:fs');
+          const eas = require('./eas.json');
+          eas.submit.production.ios.ascAppId = process.env.APP_ID;
+          fs.writeFileSync('eas.json', JSON.stringify(eas, null, 2) + '\n');
+          NODE
+      - name: Build iOS and submit this build to TestFlight
+        if: steps.release.outputs.ready == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          "$RUNNER_TEMP/eas/node_modules/.bin/eas" build --platform ios --profile production --non-interactive --auto-submit --wait
+          echo "Check EAS Submissions and App Store Connect > TestFlight for Apple processing and tester access." >> "$GITHUB_STEP_SUMMARY"
