@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language.ts';
 // Only ambiguous historical sets are eligible. Never reinterpret explicit units,
 // one-dumbbell lifts, carries, warmups, incomplete sets or active drafts.
 export const legacyPairsQuery = `SELECT w.id,w.setNumber,w.reps,w.weightKg,w.setType,
@@ -84,9 +85,9 @@ export function commitPreview(
 export function parsePreview(raw: string | null, rows: LegacyPair[]): PreviewChoice {
     if (!raw) return { selected: [] };
     const data: unknown = JSON.parse(raw);
-    if (!data || typeof data !== 'object' || !('selected' in data)) throw Error('Geçersiz seçim');
+    if (!data || typeof data !== 'object' || !('selected' in data)) throw Error(msg('Geçersiz seçim'));
     const known = (values: unknown) => {
-        if (!Array.isArray(values) || values.some((v) => typeof v !== 'string')) throw Error('Geçersiz seçim');
+        if (!Array.isArray(values) || values.some((v) => typeof v !== 'string')) throw Error(msg('Geçersiz seçim'));
         const ids = new Set(values);
         return rows.filter((r) => ids.has(r.id)).map((r) => r.id);
     };

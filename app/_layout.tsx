@@ -1,3 +1,5 @@
+import { msg } from '../src/i18n/language';
+import { loadLanguage } from '../src/i18n/useLanguage';
 import { Colors } from '../src/constants/theme';
 import * as Notifications from 'expo-notifications';
 import * as SplashScreen from 'expo-splash-screen';
@@ -46,6 +48,14 @@ import {
 (Text as any).defaultProps.style = [{ fontFamily: 'Outfit_400Regular' }];
 
 export default function RootLayout() {
+    const [loaded, setLoaded] = useState(false);
+    useEffect(() => {
+        loadLanguage().then(() => setLoaded(true));
+    }, []);
+    return loaded ? <AppRoot /> : null;
+}
+
+function AppRoot() {
     const { session, isInitialized, initialize, signOut, closure, lockAccount } = useAuthStore();
     const localReset = useWorkoutStore((s) => s.localReset);
     const userId = session?.user.id;
@@ -90,8 +100,8 @@ export default function RootLayout() {
             if (cancelled) return;
             if (incomplete)
                 Alert.alert(
-                    'Cihaz temizliği yarım kaldı',
-                    'Uygulamayı yeniden açtığında temizlik tekrar denenecek.',
+                    msg('Cihaz temizliği yarım kaldı'),
+                    msg('Uygulamayı yeniden açtığında temizlik tekrar denenecek.'),
                 );
             if (!userId) {
                 setReady('guest');
@@ -116,10 +126,10 @@ export default function RootLayout() {
                 await signOut();
                 await AsyncStorage.removeItem(marker);
                 Alert.alert(
-                    closure === 'PENDING' ? 'Silme isteğin alındı' : 'Hesabın silindi',
+                    closure === 'PENDING' ? msg('Silme isteğin alındı') : msg('Hesabın silindi'),
                     closure === 'PENDING'
-                        ? 'Bu cihaz temizlendi. Sunucu kalan silme adımlarını otomatik olarak yeniden deneyecek.'
-                        : 'Bu cihazdaki hesap kayıtların da temizlendi.',
+                        ? msg('Bu cihaz temizlendi. Sunucu kalan silme adımlarını otomatik olarak yeniden deneyecek.')
+                        : msg('Bu cihazdaki hesap kayıtların da temizlendi.'),
                 );
                 return;
             }
@@ -209,8 +219,8 @@ export default function RootLayout() {
             <View className="flex-1 bg-canvas items-center justify-center px-6">
                 <Text className="text-ink text-center mb-4">
                     {closure
-                        ? 'Silme isteğin alındı. Bu cihazın temizliği tamamlanamadı.'
-                        : 'Uygulama başlatılamadı. Kayıtların korunuyor.'}
+                        ? msg('Silme isteğin alındı. Bu cihazın temizliği tamamlanamadı.')
+                        : msg('Uygulama başlatılamadı. Kayıtların korunuyor.')}
                 </Text>
                 <Pressable
                     onPress={() => {
@@ -219,14 +229,14 @@ export default function RootLayout() {
                     }}
                     className="bg-brand rounded-full px-6 py-4"
                 >
-                    <Text className="text-white">Tekrar dene</Text>
+                    <Text className="text-white">{msg('Tekrar dene')}</Text>
                 </Pressable>
                 {!!userId && !closure && (
                     <Pressable
-                        onPress={() => signOut().catch(() => Alert.alert('Çıkış yapılamadı.'))}
+                        onPress={() => signOut().catch(() => Alert.alert(msg('Çıkış yapılamadı.')))}
                         className="p-4"
                     >
-                        <Text className="text-ink">Oturumu kapat</Text>
+                        <Text className="text-ink">{msg('Oturumu kapat')}</Text>
                     </Pressable>
                 )}
             </View>
@@ -241,7 +251,7 @@ export default function RootLayout() {
                     onPress={() => useUserStore.setState({ ...useUserStore.getState() })}
                 >
                     <Text className="text-white">
-                        Tercihler kaydedilemedi. Cihazda yer açıp tekrar denemek için dokun.
+                        {msg('Tercihler kaydedilemedi. Cihazda yer açıp tekrar denemek için dokun.')}
                     </Text>
                 </Pressable>
             )}

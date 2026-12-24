@@ -1,3 +1,5 @@
+import { countLabel, msg } from '../../src/i18n/language';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { settleRest } from '../../src/utils/finalizeWorkout';
 import { editEntry } from '../../src/utils/workoutClock';
 import { owner } from '../../src/services/storage/database';
@@ -49,6 +51,7 @@ import { formatTimer } from '../../src/utils/formatters';
 /* ──────────────────────── main screen ─────────────────────────── */
 
 export default function WorkoutScreen() {
+    useLanguage();
     const router = useRouter();
     const {
         activeSession,
@@ -85,7 +88,7 @@ export default function WorkoutScreen() {
                         if (live) setInactiveTemplates(templates);
                     })
                     .catch(() => {
-                        if (live) Alert.alert('Planlara erişilemedi.');
+                        if (live) Alert.alert(msg('Planlara erişilemedi.'));
                     });
                 getWeeklyWorkoutCount()
                     .then((count) => {
@@ -108,11 +111,11 @@ export default function WorkoutScreen() {
             if (account !== owner) return;
             setInactiveTemplates(plans);
             Alert.alert(
-                'Plan değişti',
-                'Plan güncellenmiş veya silinmiş. Güncel listeyi kontrol edip tekrar dene.',
+                msg('Plan değişti'),
+                msg('Plan güncellenmiş veya silinmiş. Güncel listeyi kontrol edip tekrar dene.'),
             );
         } catch {
-            if (account === owner) Alert.alert('Plan değişti', 'Planlar yenilenemedi. Tekrar dene.');
+            if (account === owner) Alert.alert(msg('Plan değişti'), msg('Planlar yenilenemedi. Tekrar dene.'));
         }
     };
     const handleWorkoutStart = async (workoutName: string, template?: WorkoutTemplate) => {
@@ -130,7 +133,7 @@ export default function WorkoutScreen() {
                     return;
                 }
                 if (loaded.some((ex) => !ex)) {
-                    Alert.alert('Plana ait bir hareket yüklenemedi. Kataloğu eşitleyip tekrar dene.');
+                    Alert.alert(msg('Plana ait bir hareket yüklenemedi. Kataloğu eşitleyip tekrar dene.'));
                     return;
                 }
                 const newMap: Record<string, ExerciseMetadata> = {};
@@ -141,16 +144,16 @@ export default function WorkoutScreen() {
             }
             if (startWorkout(workoutName, template)) setIsStartModalVisible(false);
         } catch {
-            Alert.alert('Antrenman başlatılamadı.', 'Hareketleri yükleyemedik. Tekrar dene.');
+            Alert.alert(msg('Antrenman başlatılamadı.'), msg('Hareketleri yükleyemedik. Tekrar dene.'));
         }
     };
 
     const handleInactiveDeleteTemplate = ({ id, updatedAt }: WorkoutTemplate) => {
         const account = owner;
-        Alert.alert('Plan silinsin mi?', 'Bu planı bir daha kullanamazsın.', [
-            { text: 'Vazgeç', style: 'cancel' },
+        Alert.alert(msg('Plan silinsin mi?'), msg('Bu planı bir daha kullanamazsın.'), [
+            { text: msg('Vazgeç'), style: 'cancel' },
             {
-                text: 'Sil',
+                text: msg('Sil'),
                 style: 'destructive',
                 onPress: async () => {
                     try {
@@ -158,11 +161,11 @@ export default function WorkoutScreen() {
                         await deleteTemplateLocal(id, updatedAt);
                     } catch (error) {
                         if (account !== owner) return;
-                        if (error instanceof Error && error.message.includes('Plan değişti')) {
+                        if (error instanceof Error && error.message.includes(msg('Plan değişti'))) {
                             await planChanged();
                             return;
                         }
-                        Alert.alert('Plan silinemedi.');
+                        Alert.alert(msg('Plan silinemedi.'));
                         return;
                     }
                     if (account === owner)
@@ -395,7 +398,7 @@ export default function WorkoutScreen() {
             setIsFinishModalVisible(false);
             router.replace('/(tabs)');
         } catch {
-            Alert.alert('İşlem başarısız', 'Antrenman açık kaldı. Tekrar dene.');
+            Alert.alert(msg('İşlem başarısız'), msg('Antrenman açık kaldı. Tekrar dene.'));
         } finally {
             savingRef.current = false;
             setSaving(false);
@@ -410,11 +413,11 @@ export default function WorkoutScreen() {
                     {/* ── HEADER ── */}
                     <View style={styles.inactiveHeader}>
                         <View>
-                            <Text style={styles.inactiveTitle}>Antrenman</Text>
+                            <Text style={styles.inactiveTitle}>{msg('Antrenman')}</Text>
                             {weeklyCount > 0 && (
                                 <View style={styles.weeklyStrip}>
                                     <Ionicons name="flame" size={12} color={Colors.brand} />
-                                    <Text style={styles.weeklyStripText}>Bu hafta {weeklyCount} antrenman</Text>
+                                    <Text style={styles.weeklyStripText}>{msg('Bu hafta')} {countLabel(weeklyCount, 'antrenman')}</Text>
                                 </View>
                             )}
                         </View>
@@ -425,7 +428,7 @@ export default function WorkoutScreen() {
                             className="active:opacity-70"
                         >
                             <Ionicons name="add" size={16} color={Colors.brand} />
-                            <Text style={styles.inactiveNewBtnText}>Yeni plan</Text>
+                            <Text style={styles.inactiveNewBtnText}>{msg('Yeni plan')}</Text>
                         </Pressable>
                     </View>
 
@@ -440,8 +443,8 @@ export default function WorkoutScreen() {
                         >
                             <Image source={Photos.dumbbell} style={styles.object} resizeMode="contain" />
                             <View style={{ width: '68%' }}>
-                                <Text style={styles.startTitle}>Serbest antrenman</Text>
-                                <Text style={styles.planCardSub}>Hareketleri kendin seç.</Text>
+                                <Text style={styles.startTitle}>{msg('Serbest antrenman')}</Text>
+                                <Text style={styles.planCardSub}>{msg('Hareketleri kendin seç.')}</Text>
                                 <View
                                     style={[
                                         styles.planStartBtn,
@@ -454,11 +457,11 @@ export default function WorkoutScreen() {
                                     ]}
                                 >
                                     <Ionicons name="play" size={14} color={Colors.surface} />
-                                    <Text style={styles.planStartBtnText}>Başla</Text>
+                                    <Text style={styles.planStartBtnText}>{msg('Başla')}</Text>
                                 </View>
                             </View>
                         </Pressable>
-                        <Text style={styles.inactiveSectionLabel}>Planlarım</Text>
+                        <Text style={styles.inactiveSectionLabel}>{msg('Planlarım')}</Text>
                         {inactiveTemplates.length === 0 ? (
                             <Pressable
                                 accessibilityRole="button"
@@ -468,7 +471,7 @@ export default function WorkoutScreen() {
                                 <View style={[styles.inactiveIcon, { backgroundColor: Colors.tint }]}>
                                     <Ionicons name="add" size={22} color={Colors.brand} />
                                 </View>
-                                <Text style={styles.inactiveRowLabel}>İlk planını oluştur</Text>
+                                <Text style={styles.inactiveRowLabel}>{msg('İlk planını oluştur')}</Text>
                                 <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                             </Pressable>
                         ) : (
@@ -476,7 +479,7 @@ export default function WorkoutScreen() {
                                 <View key={template.id} style={styles.planCard}>
                                     <Pressable
                                         accessibilityRole="button"
-                                        accessibilityLabel={template.name + ' planını aç'}
+                                        accessibilityLabel={template.name + ' ' + msg('planını aç')}
                                         onPress={() =>
                                             router.push({
                                                 pathname: '/template/[templateId]',
@@ -493,23 +496,23 @@ export default function WorkoutScreen() {
                                     >
                                         <Text style={styles.planCardName}>{template.name}</Text>
                                         <Text style={styles.planCardSub}>
-                                            {template.exercises.length} hareket
+                                            {countLabel(template.exercises.length, 'hareket')}
                                         </Text>
                                     </Pressable>
                                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                                         <Pressable
                                             accessibilityRole="button"
-                                            accessibilityLabel={template.name + ' planına başla'}
+                                            accessibilityLabel={template.name + ' ' + msg('planına başla')}
                                             onPress={() => handleWorkoutStart(template.name, template)}
                                             style={styles.planStartBtn}
                                             className="active:opacity-70"
                                         >
                                             <Ionicons name="play" size={14} color="#FFFFFF" />
-                                            <Text style={styles.planStartBtnText}>Başla</Text>
+                                            <Text style={styles.planStartBtnText}>{msg('Başla')}</Text>
                                         </Pressable>
                                         <Pressable
                                             accessibilityRole="button"
-                                            accessibilityLabel={template.name + ' planını sil'}
+                                            accessibilityLabel={template.name + ' ' + msg('planını sil')}
                                             onPress={() => handleInactiveDeleteTemplate(template)}
                                             style={{
                                                 width: 48,
@@ -528,7 +531,7 @@ export default function WorkoutScreen() {
 
                         {/* ── PROGRAMS ── */}
                         <Text style={[styles.inactiveSectionLabel, { marginTop: 20, marginBottom: 10 }]}>
-                            Hazır programlar
+                            {msg('Hazır programlar')}
                         </Text>
                         <ScrollView
                             horizontal
@@ -550,7 +553,7 @@ export default function WorkoutScreen() {
                                     />
                                     <View style={{ padding: 12, gap: 6 }}>
                                         <Text style={styles.programName}>{plan.name}</Text>
-                                        <Text style={styles.programDays}>Haftada {plan.daysPerWeek} gün</Text>
+                                        <Text style={styles.programDays}>{msg('Haftada $0 gün', plan.daysPerWeek)}</Text>
                                         <View style={styles.programTag}>
                                             <Text style={styles.programTagText}>{plan.tag}</Text>
                                         </View>
@@ -561,7 +564,7 @@ export default function WorkoutScreen() {
 
                         {/* ── EXPLORE ── */}
                         <Text style={[styles.inactiveSectionLabel, { marginTop: 0, marginBottom: 10 }]}>
-                            Keşfet
+                            {msg('Keşfet')}
                         </Text>
                         <View style={styles.inactiveCard}>
                             <Pressable
@@ -575,7 +578,7 @@ export default function WorkoutScreen() {
                                 >
                                     <Ionicons name="fitness-outline" size={20} color={Colors.brand} />
                                 </View>
-                                <Text style={styles.inactiveRowLabel}>Hareket kütüphanesi</Text>
+                                <Text style={styles.inactiveRowLabel}>{msg('Hareket kütüphanesi')}</Text>
                                 <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                             </Pressable>
                         </View>
@@ -603,7 +606,7 @@ export default function WorkoutScreen() {
                 <View className="flex-row items-center justify-between px-4 py-3">
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Bugüne dön"
+                        accessibilityLabel={msg('Bugüne dön')}
                         onPress={() => router.navigate('/(tabs)')}
                         style={styles.iconBtn}
                     >
@@ -618,7 +621,7 @@ export default function WorkoutScreen() {
                                 letterSpacing: 1,
                             }}
                         >
-                            ANTRENMAN
+                            {msg('ANTRENMAN')}
                         </Text>
                         <Text style={styles.startTitle} numberOfLines={2} adjustsFontSizeToFit>
                             {activeSession.name}
@@ -632,7 +635,7 @@ export default function WorkoutScreen() {
                         }}
                         style={styles.planStartBtn}
                     >
-                        <Text style={styles.planStartBtnText}>Bitir</Text>
+                        <Text style={styles.planStartBtnText}>{msg('Bitir')}</Text>
                     </Pressable>
                 </View>
 
@@ -647,14 +650,14 @@ export default function WorkoutScreen() {
                 >
                     {draftError && (
                         <Text accessibilityRole="alert" style={{ color: Colors.negative }}>
-                            Taslak diske yazılamadı. Uygulamayı kapatmadan kaydet.
+                            {msg('Taslak diske yazılamadı. Uygulamayı kapatmadan kaydet.')}
                         </Text>
                     )}
                     <View style={styles.metrics}>
                         {[
-                            [summary.onlyTime ? 'Aktif süre' : 'Süre', formatTimer(summary.duration)],
+                            [summary.onlyTime ? msg('Aktif süre') : msg('Süre'), formatTimer(summary.duration)],
                             [summary.label, summary.value],
-                            ['Biten set', String(completedCount)],
+                            [msg('Biten set'), String(completedCount)],
                         ].map(([label, value]) => (
                             <View key={label} style={{ alignItems: 'center', flex: 1 }}>
                                 <Text style={styles.planCardSub}>{label}</Text>
@@ -675,8 +678,8 @@ export default function WorkoutScreen() {
                                 source={Photos.rack}
                                 style={{ height: 164, borderRadius: 14, marginBottom: 12, width: '100%' }}
                             />
-                            <Text style={styles.planCardName}>İlk hareketini seç</Text>
-                            <Text style={styles.planCardSub}>Hareket adına veya kas grubuna göre ara.</Text>
+                            <Text style={styles.planCardName}>{msg('İlk hareketini seç')}</Text>
+                            <Text style={styles.planCardSub}>{msg('Hareket adına veya kas grubuna göre ara.')}</Text>
                         </Pressable>
                     )}
 
@@ -711,14 +714,14 @@ export default function WorkoutScreen() {
                                 style={{ marginRight: 6 }}
                             />
                             <Text className="text-muted text-xs font-outfit-semibold tracking-widest">
-                                ANTRENMAN NOTU
+                                {msg('ANTRENMAN NOTU')}
                             </Text>
                         </View>
                         <TextInput
                             multiline
-                            accessibilityLabel="Antrenman notu"
+                            accessibilityLabel={msg('Antrenman notu')}
                             maxLength={2000}
-                            placeholder="Bugün nasıl hissettin?"
+                            placeholder={msg('Bugün nasıl hissettin?')}
                             placeholderTextColor={Colors.muted}
                             value={activeSession.notes ?? ''}
                             onChangeText={setSessionNotes}
@@ -750,7 +753,7 @@ export default function WorkoutScreen() {
                     className="flex-1 active:opacity-80"
                 >
                     <Ionicons name="add" size={21} color={Colors.surface} style={{ marginRight: 6 }} />
-                    <Text className="text-white font-outfit-semibold text-base">Hareket ekle</Text>
+                    <Text className="text-white font-outfit-semibold text-base">{msg('Hareket ekle')}</Text>
                 </Pressable>
             </View>
 
@@ -769,25 +772,25 @@ export default function WorkoutScreen() {
                     >
                         <Animated.View style={[styles.modalCard, animatedCardStyle]}>
                             <Ionicons name="flag" size={32} color={Colors.brand} style={{ marginBottom: 12 }} />
-                            <Text className="text-ink text-xl font-bold mb-1">Antrenman bitsin mi?</Text>
+                            <Text className="text-ink text-xl font-bold mb-1">{msg('Antrenman bitsin mi?')}</Text>
                             <Text className="text-muted text-sm mb-1 text-center">
                                 {completedCount
-                                    ? `Sadece onayladığın ${completedCount} set kaydedilecek.`
-                                    : 'Henüz bir seti onaylamadın. Çıkarsan girdiklerin silinecek.'}
+                                    ? msg('Sadece onayladığın $0 set kaydedilecek.', completedCount)
+                                    : msg('Henüz bir seti onaylamadın. Çıkarsan girdiklerin silinecek.')}
                             </Text>
                             {planned > 0 && (
                                 <Text className="text-ink text-sm text-center">
-                                    Plan · {achieved} / {planned} çalışma seti
+                                    {msg('Plan ·')} {achieved} / {planned} {msg('çalışma seti')}
                                 </Text>
                             )}
                             {completedCount > 0 && incomplete.length > 0 && (
                                 <Text className="text-muted text-sm text-center">
-                                    {incomplete.length} taslak kaydedilmeyecek.
+                                    {countLabel(incomplete.length, 'taslak kaydedilmeyecek.')}
                                 </Text>
                             )}
                             {incomplete.some((s) => s.clockStarted != null) && (
                                 <Text accessibilityRole="alert" className="text-ink text-sm">
-                                    Çalışan sayaç var. Süreyi korumak için önce seti onayla.
+                                    {msg('Çalışan sayaç var. Süreyi korumak için önce seti onayla.')}
                                 </Text>
                             )}
                             <View className="flex-row flex-wrap gap-6 mt-2 mb-6">
@@ -796,7 +799,7 @@ export default function WorkoutScreen() {
                                         {formatTimer(summary.duration)}
                                     </Text>
                                     <Text className="text-muted text-xs mt-0.5">
-                                        {summary.onlyTime ? 'Aktif süre' : 'Süre'}
+                                        {summary.onlyTime ? msg('Aktif süre') : msg('Süre')}
                                     </Text>
                                 </View>
                                 <View className="items-center">
@@ -818,7 +821,7 @@ export default function WorkoutScreen() {
                                     style={{ marginRight: 6 }}
                                 />
                                 <Text className="text-white font-bold text-base">
-                                    {saving ? 'Kaydediliyor…' : completedCount ? 'Kaydet' : 'Kaydetmeden çık'}
+                                    {saving ? msg('Kaydediliyor…') : completedCount ? msg('Kaydet') : msg('Kaydetmeden çık')}
                                 </Text>
                             </Pressable>
                             <Pressable
@@ -828,7 +831,7 @@ export default function WorkoutScreen() {
                                 style={styles.continueBtn}
                                 className="w-full active:opacity-70"
                             >
-                                <Text className="text-ink font-semibold text-base">Devam et</Text>
+                                <Text className="text-ink font-semibold text-base">{msg('Devam et')}</Text>
                             </Pressable>
                         </Animated.View>
                     </ScrollView>

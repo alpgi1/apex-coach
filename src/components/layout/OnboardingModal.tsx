@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
@@ -23,13 +24,12 @@ interface Props {
     onComplete: (name: string) => void;
 }
 
-const FEATURES = [
-    { icon: 'barbell-outline' as const, text: 'Setleri ve kardiyoyu kaydet' },
-    { icon: 'trending-up-outline' as const, text: 'Rekorlarını kaynak setiyle gör' },
-    { icon: 'chatbubble-ellipses-outline' as const, text: 'Koçla paylaşacağın veriyi seç' },
-];
-
 export default function OnboardingModal({ isVisible, onComplete }: Props) {
+    const FEATURES = [
+        { icon: 'barbell-outline' as const, text: msg('Setleri ve kardiyoyu kaydet') },
+        { icon: 'trending-up-outline' as const, text: msg('Rekorlarını kaynak setiyle gör') },
+        { icon: 'chatbubble-ellipses-outline' as const, text: msg('Koçla paylaşacağın veriyi seç') },
+    ];
     const [step, setStep] = useState(0);
     const [nameValue, setNameValue] = useState('');
     const nameInputRef = useRef<TextInput>(null);
@@ -99,12 +99,11 @@ export default function OnboardingModal({ isVisible, onComplete }: Props) {
                                     <View style={styles.iconCircle}>
                                         <Ionicons name="barbell" size={36} color={Colors.brand} />
                                     </View>
-                                    <Text style={styles.welcomeLabel}>Hoş geldin</Text>
+                                    <Text style={styles.welcomeLabel}>{msg('Hoş geldin')}</Text>
                                     <Text style={styles.bigTitle}>Apex Coach</Text>
-                                    <Text style={styles.tagline}>Bugünkü planınla başla.</Text>
+                                    <Text style={styles.tagline}>{msg('Bugünkü planınla başla.')}</Text>
                                     <Text style={styles.description}>
-                                        İlk giriş için internet gerekir. Sonrasında çevrimdışı da antrenman
-                                        kaydedebilirsin.
+                                        {msg('İlk giriş için internet gerekir. Sonrasında çevrimdışı da antrenman kaydedebilirsin.')}
                                     </Text>
                                 </View>
 
@@ -113,9 +112,9 @@ export default function OnboardingModal({ isVisible, onComplete }: Props) {
                                     <View style={styles.iconCircle}>
                                         <Ionicons name="trophy" size={36} color={Colors.brand} />
                                     </View>
-                                    <Text style={styles.slideTitle}>Neler yapabilirsin?</Text>
+                                    <Text style={styles.slideTitle}>{msg('Neler yapabilirsin?')}</Text>
                                     <Text style={styles.description}>
-                                        Ölçüm alanları seçtiğin harekete göre değişir.
+                                        {msg('Ölçüm alanları seçtiğin harekete göre değişir.')}
                                     </Text>
                                     <View style={styles.featureList}>
                                         {FEATURES.map((f) => (
@@ -134,21 +133,21 @@ export default function OnboardingModal({ isVisible, onComplete }: Props) {
                                     <View style={styles.iconCircle}>
                                         <Ionicons name="person" size={36} color={Colors.brand} />
                                     </View>
-                                    <Text style={styles.slideTitle}>Seni tanıyalım</Text>
-                                    <Text style={styles.inputLabel}>Sana nasıl hitap edelim?</Text>
+                                    <Text style={styles.slideTitle}>{msg('Seni tanıyalım')}</Text>
+                                    <Text style={styles.inputLabel}>{msg('Sana nasıl hitap edelim?')}</Text>
                                     <TextInput
                                         ref={nameInputRef}
                                         value={nameValue}
                                         onChangeText={setNameValue}
                                         onSubmitEditing={handleComplete}
-                                        placeholder="Adın veya takma adın"
+                                        placeholder={msg('Adın veya takma adın')}
                                         placeholderTextColor={Colors.muted}
                                         returnKeyType="done"
                                         style={styles.input}
                                         autoCorrect={false}
                                     />
                                     <Text style={styles.footnote}>
-                                        Daha sonra profilinden değiştirebilirsin.
+                                        {msg('Daha sonra profilinden değiştirebilirsin.')}
                                     </Text>
                                 </View>
                             </Animated.View>
@@ -167,7 +166,7 @@ export default function OnboardingModal({ isVisible, onComplete }: Props) {
                                 disabled={!canProceed}
                                 style={[styles.button, !canProceed && styles.buttonDisabled]}
                             >
-                                <Text style={styles.buttonText}>{isLastSlide ? 'Başla →' : 'Devam →'}</Text>
+                                <Text style={styles.buttonText}>{isLastSlide ? msg('Başla →') : msg('Devam →')}</Text>
                             </Pressable>
                         </View>
                     </Animated.View>

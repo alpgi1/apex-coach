@@ -1,3 +1,4 @@
+import { msg, locale } from '../i18n/language';
 /* ─────────────────────────────────────────────────────────────
    Date helpers
 ───────────────────────────────────────────────────────────── */
@@ -13,15 +14,15 @@ export const daysAgo = (isoDate: string): number =>
 
 /** "Mar 22" — compact, no weekday */
 export const formatDateShort = (iso: string): string =>
-    new Date(iso).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric' });
+    new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 
 /** "Mar 22, 2026" — medium, with year */
 export const formatDateMedium = (iso: string): string =>
-    new Date(iso).toLocaleDateString('tr-TR', { month: 'short', day: 'numeric', year: 'numeric' });
+    new Date(iso).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' });
 
 /** "Mon, Mar 22" */
 export const formatDate = (iso: string): string =>
-    new Date(iso).toLocaleDateString('tr-TR', {
+    new Date(iso).toLocaleDateString(locale(), {
         weekday: 'short',
         month: 'short',
         day: 'numeric',
@@ -29,7 +30,7 @@ export const formatDate = (iso: string): string =>
 
 /** "Sunday, March 22, 2026" — for detail screens */
 export const formatDateLong = (iso: string): string =>
-    new Date(iso).toLocaleDateString('tr-TR', {
+    new Date(iso).toLocaleDateString(locale(), {
         weekday: 'long',
         month: 'long',
         day: 'numeric',
@@ -44,10 +45,10 @@ export const formatDateLong = (iso: string): string =>
 export const formatDuration = (start: string, end: string | null): string => {
     if (!end) return '--';
     const elapsed = Math.max(0, Date.parse(end) - Date.parse(start));
-    if (elapsed < 60000) return `${Math.round(elapsed / 1000)} sn`;
+    if (elapsed < 60000) return `${Math.round(elapsed / 1000)} ${msg('sn')}`;
     const mins = Math.round(elapsed / 60000);
-    if (mins < 60) return `${mins} dk`;
-    return `${Math.floor(mins / 60)} sa ${mins % 60} dk`;
+    if (mins < 60) return `${mins} ${msg('dk')}`;
+    return `${Math.floor(mins / 60)} ${msg('sa')} ${mins % 60} ${msg('dk')}`;
 };
 
 /** "05:30" countdown/timer display. */
@@ -63,7 +64,7 @@ export const formatTimer = (totalSeconds: number): string => {
 
 /** "1.2k" or "800". No unit suffix — callers add "kg" as needed. */
 export const formatVolume = (kg: number): string =>
-    kg >= 1000 ? `${(kg / 1000).toFixed(1)}k` : `${kg.toLocaleString()}`;
+    kg >= 1000 ? `${(kg / 1000).toFixed(1)}k` : `${kg.toLocaleString(locale())}`;
 
 /* ─────────────────────────────────────────────────────────────
    RPE helpers
@@ -94,14 +95,14 @@ export const getRpeBadgeClass = (rpe: number | null): string => {
 
 /** Human-readable RPE label. */
 export const getRpeLabel = (rpe: number): string => {
-    if (rpe === 10) return 'En yüksek efor';
-    if (rpe === 9.5) return 'Sınıra çok yakın';
-    if (rpe === 9) return '1 tekrar daha';
-    if (rpe === 8.5) return '1–2 tekrar daha';
-    if (rpe === 8) return '2 tekrar daha';
-    if (rpe === 7.5) return '2–3 tekrar daha';
-    if (rpe === 7) return '3 tekrar daha';
-    if (rpe === 6.5) return '3–4 tekrar daha';
-    if (rpe === 6) return '4 tekrar daha';
-    return 'Isınma';
+    if (rpe === 10) return msg('En yüksek efor');
+    if (rpe === 9.5) return msg('Sınıra çok yakın');
+    if (rpe === 9) return msg('1 tekrar daha');
+    if (rpe === 8.5) return msg('1–2 tekrar daha');
+    if (rpe === 8) return msg('2 tekrar daha');
+    if (rpe === 7.5) return msg('2–3 tekrar daha');
+    if (rpe === 7) return msg('3 tekrar daha');
+    if (rpe === 6.5) return msg('3–4 tekrar daha');
+    if (rpe === 6) return msg('4 tekrar daha');
+    return msg('Isınma');
 };

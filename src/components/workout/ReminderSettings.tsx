@@ -1,9 +1,9 @@
+import { msg } from '../../i18n/language';
 import { useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { readReminder, setReminder, isQuiet, weekdayOrder } from '../../services/notifications/workoutReminder';
 import { Colors } from '../../constants/theme';
 
-const days = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 const time = (h: number) => String(h).padStart(2, '0') + '.00';
 function Hour({
     label,
@@ -25,7 +25,7 @@ function Hour({
                     <Pressable
                         disabled={disabled}
                         accessibilityRole="button"
-                        accessibilityLabel={label + (step === 1 ? ' bir saat sonra' : ' bir saat önce')}
+                        accessibilityLabel={label + (step === 1 ? ' ' + msg('bir saat sonra') : ' ' + msg('bir saat önce'))}
                         className="h-12 w-12 justify-center items-center"
                         onPress={() => set((hour + step + 24) % 24)}
                     >
@@ -37,6 +37,7 @@ function Hour({
     );
 }
 export default function ReminderSettings() {
+    const days = [msg('Paz'), msg('Pzt'), msg('Sal'), msg('Çar'), msg('Per'), msg('Cum'), msg('Cmt')];
     const [current, setCurrent] = useState(readReminder);
     const [draft, change] = useState(current ?? { days: [2], hour: 18, quietStart: 22, quietEnd: 8 });
     const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export default function ReminderSettings() {
         try {
             await setReminder(disable ? null : draft);
         } catch (e) {
-            Alert.alert('Hatırlatıcı ayarlanamadı', e instanceof Error ? e.message : 'Yeniden dene.');
+            Alert.alert(msg('Hatırlatıcı ayarlanamadı'), e instanceof Error ? e.message : msg('Yeniden dene.'));
         } finally {
             setBusy(false);
             try {
@@ -59,14 +60,14 @@ export default function ReminderSettings() {
     const invalid = !draft.days.length || isQuiet(draft);
     return (
         <View>
-            <Text className="text-ink font-outfit-semibold">Haftalık hatırlatıcı</Text>
+            <Text className="text-ink font-outfit-semibold">{msg('Haftalık hatırlatıcı')}</Text>
             <Text className="text-muted text-sm mt-1">
                 {current
                     ? current.days.map((d) => days[d - 1]).join(', ') +
                       ' · ' +
                       time(current.hour) +
-                      ', yerel saat'
-                    : 'Kapalı'}
+                      msg(', yerel saat')
+                    : msg('Kapalı')}
             </Text>
             <View className="flex-row flex-wrap my-2">
                 {weekdayOrder.map((d) => {
@@ -98,31 +99,31 @@ export default function ReminderSettings() {
                 })}
             </View>
             <Hour
-                label="Bildirim saati"
+                label={msg('Bildirim saati')}
                 hour={draft.hour}
                 set={(hour) => change({ ...draft, hour })}
                 disabled={busy}
             />
             <Hour
-                label="Sessizlik başlar"
+                label={msg('Sessizlik başlar')}
                 hour={draft.quietStart}
                 set={(quietStart) => change({ ...draft, quietStart })}
                 disabled={busy}
             />
             <Hour
-                label="Sessizlik biter"
+                label={msg('Sessizlik biter')}
                 hour={draft.quietEnd}
                 set={(quietEnd) => change({ ...draft, quietEnd })}
                 disabled={busy}
             />
             <Text className="text-muted text-sm mb-3">
                 {!draft.days.length
-                    ? 'En az bir gün seç.'
+                    ? msg('En az bir gün seç.')
                     : isQuiet(draft)
-                      ? 'Bildirim saati sessiz aralıkta. Saati değiştir.'
+                      ? msg('Bildirim saati sessiz aralıkta. Saati değiştir.')
                       : draft.quietStart === draft.quietEnd
-                        ? 'Sessiz saatler kapalı.'
-                        : 'Sessiz saatleri kapatmak için başlangıç ve bitişi eşitle.'}
+                        ? msg('Sessiz saatler kapalı.')
+                        : msg('Sessiz saatleri kapatmak için başlangıç ve bitişi eşitle.')}
             </Text>
             <View className="flex-row gap-2">
                 {current && (
@@ -132,7 +133,7 @@ export default function ReminderSettings() {
                         onPress={() => save(true)}
                         className="bg-soft rounded-full min-h-12 items-center justify-center flex-1"
                     >
-                        <Text className="text-ink font-outfit-semibold">Kapat</Text>
+                        <Text className="text-ink font-outfit-semibold">{msg('Kapat')}</Text>
                     </Pressable>
                 )}
                 <Pressable
@@ -143,7 +144,7 @@ export default function ReminderSettings() {
                     className="bg-brand rounded-full min-h-12 items-center justify-center flex-1"
                 >
                     <Text className="text-white font-outfit-semibold">
-                        {current ? 'Güncelle' : 'Etkinleştir'}
+                        {current ? msg('Güncelle') : msg('Etkinleştir')}
                     </Text>
                 </Pressable>
             </View>

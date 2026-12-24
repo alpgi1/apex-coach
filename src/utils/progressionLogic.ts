@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import type { WorkoutSession, WorkoutSet, TemplateExercise } from '../types/workout.types';
 import { measurementSummary, Unit } from './setEntry';
 
@@ -93,55 +94,55 @@ export function recentAdvice(
             );
             if (same && logs.every((sets) => sets.length >= target.targetSets)) {
                 if (all.some((set) => set.rpe == null))
-                    return 'Son iki seansta eksik RPE var. Yük önerisi için zorlanma bilgisi yetersiz.';
+                    return msg('Son iki seansta eksik RPE var. Yük önerisi için zorlanma bilgisi yetersiz.');
                 if (all.some((set) => set.reps < target.targetRepsMin || set.rpe! > threshold))
-                    return 'Son iki seansta bazı setler tekrar veya efor hedefinin dışında kaldı. Tekniğini ve dinlenme aralarını gözden geçir.';
+                    return msg('Son iki seansta bazı setler tekrar veya efor hedefinin dışında kaldı. Tekniğini ve dinlenme aralarını gözden geçir.');
                 if (all.every((set) => set.reps >= (target.targetRepsMax ?? target.targetRepsMin)))
                     return (
-                        'Son iki seansta tüm çalışma setlerin üst tekrar hedefine ulaştı ve RPE ' +
+                        msg('Son iki seansta tüm çalışma setlerin üst tekrar hedefine ulaştı ve RPE') + ' ' +
                         threshold +
-                        ' sınırında kaldı. Aynı yükle devam edebilirsin. Kullanılabilir ağırlık aralığın bilinmediği için yük değişmedi.'
+                        ' ' + msg('sınırında kaldı. Aynı yükle devam edebilirsin. Kullanılabilir ağırlık aralığın bilinmediği için yük değişmedi.')
                     );
             }
         }
-        if (sources.length < 3) return 'Karşılaştırma için ' + (3 - sources.length) + ' seans daha gerekiyor.';
-        const prefix = 'Son 3 seans · ';
+        if (sources.length < 3) return msg('Karşılaştırma için') + ' ' + (3 - sources.length) + ' ' + msg('seans daha gerekiyor.');
+        const prefix = msg('Son 3 seans ·') + ' ';
         if (!last.metric)
-            return prefix + 'Eski kayıtlarda yükün nasıl girildiği belirsiz. Yük kıyası yapılmadı.';
+            return prefix + msg('Eski kayıtlarda yükün nasıl girildiği belirsiz. Yük kıyası yapılmadı.');
         if (last.metric.kind === 'cardio' || last.metric.kind === 'timed') {
             const durations = sources.map((s) => s.set.metric?.durationSec ?? 0);
-            if (durations.some((d) => !d)) return prefix + 'Aktif süre bilgisi eksik.';
+            if (durations.some((d) => !d)) return prefix + msg('Aktif süre bilgisi eksik.');
             return (
                 prefix +
-                'Aktif süreler, yeniden eskiye ' +
+                msg('Aktif süreler, yeniden eskiye') + ' ' +
                 durations.join(' / ') +
-                ' sn.' +
+                ' ' + msg('sn') + '.' +
                 (last.metric.kind === 'cardio' && !last.metric.distanceM
-                    ? ' Mesafe olmadığı için tempo hesaplanmadı.'
+                    ? ' ' + msg('Mesafe olmadığı için tempo hesaplanmadı.')
                     : '')
             );
         }
         if (last.metric.kind === 'assisted' && last.metric.assistanceKg == null)
-            return prefix + 'Destek miktarı eksik.';
+            return prefix + msg('Destek miktarı eksik.');
         if (last.metric.leftReps != null)
-            return prefix + 'Sol ve sağ tekrarlarını ayrı izle. İki tarafı tek yük rekoru olarak kullanma.';
+            return prefix + msg('Sol ve sağ tekrarlarını ayrı izle. İki tarafı tek yük rekoru olarak kullanma.');
         if (efforts.length < 3)
-            return prefix + 'Zorluk bilgisi eksik. İstersen ilk çalışma setinden sonra RPE ekle.';
+            return prefix + msg('Zorluk bilgisi eksik. İstersen ilk çalışma setinden sonra RPE ekle.');
         const hard = efforts.filter((r) => r > threshold).length;
         if (hard >= 2)
             return (
                 prefix +
                 hard +
-                ' ilk set RPE ' +
+                ' ' + msg('ilk set RPE') + ' ' +
                 threshold +
-                ' hedefini aştı. Dinlenme süreni ve tekniğini gözden geçir.'
+                ' ' + msg('hedefini aştı. Dinlenme süreni ve tekniğini gözden geçir.')
             );
         return (
             prefix +
             (3 - hard) +
-            ' ilk set RPE ' +
+            ' ' + msg('ilk set RPE') + ' ' +
             threshold +
-            ' sınırında veya altında. Aynı koşullarla takip edebilirsin.'
+            ' ' + msg('sınırında veya altında. Aynı koşullarla takip edebilirsin.')
         );
     };
     const alternate = targetRpe > 5 ? targetRpe - 1 : targetRpe + 1;
@@ -154,11 +155,11 @@ export function recentAdvice(
             workSets: s.log.sets.filter((set) => set.isCompleted && set.setType === 'WORKING').length,
             setId: s.set.id,
             date: s.date,
-            summary: measurementSummary(s.set, unit) + (s.set.rpe != null ? ' · RPE ' + s.set.rpe : ''),
+            summary: measurementSummary(s.set, unit) + (s.set.rpe != null ? ' ' + msg('· RPE') + ' ' + s.set.rpe : ''),
         })),
         rationale:
             (first.station ? first.station + ' · ' : '') +
-            'İlk çalışma seti · ' +
+            msg('İlk çalışma seti ·') + ' ' +
             measurementSummary(last, unit) +
             '\n' +
             evaluate(targetRpe),

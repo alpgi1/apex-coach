@@ -1,3 +1,4 @@
+import { countLabel, msg, getLanguage } from '../../src/i18n/language';
 import { Photos, planCovers } from '../../src/constants/photos';
 import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,12 +40,12 @@ export default function FeaturedPlanDetailScreen() {
             locked.current = false;
         };
         Alert.alert(
-            'Planlarıma ekle',
-            `${plan.name} programındaki ${plan.sessions.length} antrenman ayrı planlar olarak kaydedilsin mi?`,
+            msg('Planlarıma ekle'),
+            msg('$0 programındaki $1 antrenman ayrı planlar olarak kaydedilsin mi?', plan.name, plan.sessions.length),
             [
-                { text: 'Vazgeç', style: 'cancel', onPress: unlock },
+                { text: msg('Vazgeç'), style: 'cancel', onPress: unlock },
                 {
-                    text: 'Ekle',
+                    text: msg('Ekle'),
                     onPress: () => {
                         if (!account || source !== db || useAuthStore.getState().session?.user.id !== account) {
                             unlock();
@@ -54,11 +55,11 @@ export default function FeaturedPlanDetailScreen() {
                         try {
                             saveFeaturedPlan(plan.id, account, source);
                             Alert.alert(
-                                'Planlar eklendi',
-                                `${plan.sessions.length} antrenman planlarına kaydedildi.`,
+                                msg('Planlar eklendi'),
+                                msg('$0 antrenman planlarına kaydedildi.', plan.sessions.length),
                                 [
                                     {
-                                        text: 'Tamam',
+                                        text: msg('Tamam'),
                                         onPress: () => {
                                             if (source === db) back();
                                         },
@@ -70,10 +71,10 @@ export default function FeaturedPlanDetailScreen() {
                             unlock();
                             setIsSaving(false);
                             Alert.alert(
-                                'Planlar eklenemedi',
+                                msg('Planlar eklenemedi'),
                                 e instanceof UnavailablePlanError
-                                    ? 'Bazı hareketler artık kullanılamıyor. Kataloğu eşitleyip tekrar dene.'
-                                    : 'Hiçbir antrenman eklenmedi. Tekrar dene.',
+                                    ? msg('Bazı hareketler artık kullanılamıyor. Kataloğu eşitleyip tekrar dene.')
+                                    : msg('Hiçbir antrenman eklenmedi. Tekrar dene.'),
                             );
                         }
                     },
@@ -88,14 +89,14 @@ export default function FeaturedPlanDetailScreen() {
             <View style={styles.root}>
                 <AnimatedBackground />
                 <SafeAreaView edges={['top']} style={styles.center}>
-                    <Text style={styles.emptyText}>Plan bulunamadı</Text>
+                    <Text style={styles.emptyText}>{msg('Plan bulunamadı')}</Text>
                     <Pressable
-                        accessibilityLabel="Geri"
+                        accessibilityLabel={msg('Geri')}
                         accessibilityRole="button"
                         onPress={back}
                         style={styles.backBtn}
                     >
-                        <Text style={styles.backBtnText}>Geri dön</Text>
+                        <Text style={styles.backBtnText}>{msg('Geri dön')}</Text>
                     </Pressable>
                 </SafeAreaView>
             </View>
@@ -110,7 +111,7 @@ export default function FeaturedPlanDetailScreen() {
                 {/* ── HEADER ── */}
                 <View style={styles.header}>
                     <Pressable
-                        accessibilityLabel="Geri"
+                        accessibilityLabel={msg('Geri')}
                         accessibilityRole="button"
                         onPress={back}
                         style={styles.headerBtn}
@@ -144,7 +145,7 @@ export default function FeaturedPlanDetailScreen() {
                                     ]}
                                 >
                                     <Ionicons name="calendar-outline" size={11} color={Colors.muted} />
-                                    <Text style={styles.tagTextDim}>{plan.daysPerWeek} gün / hafta</Text>
+                                    <Text style={styles.tagTextDim}>{plan.daysPerWeek} {msg('gün / hafta')}</Text>
                                 </View>
                             </View>
                             <Text style={styles.heroDesc}>{plan.description}</Text>
@@ -153,8 +154,8 @@ export default function FeaturedPlanDetailScreen() {
 
                     {/* ── SESSIONS ── */}
                     <View style={styles.sectionHeader}>
-                        <Text style={styles.sectionLabel}>ANTRENMANLAR</Text>
-                        <Text style={styles.sectionCount}>{plan.sessions.length} seans</Text>
+                        <Text style={styles.sectionLabel}>{msg('ANTRENMANLAR')}</Text>
+                        <Text style={styles.sectionCount}>{countLabel(plan.sessions.length, 'seans')}</Text>
                     </View>
 
                     {plan.sessions.map((session, sIdx) => (
@@ -166,7 +167,7 @@ export default function FeaturedPlanDetailScreen() {
                                     </Text>
                                 </View>
                                 <Text style={styles.sessionName}>{session.name}</Text>
-                                <Text style={styles.sessionExCount}>{session.exercises.length} hareket</Text>
+                                <Text style={styles.sessionExCount}>{countLabel(session.exercises.length, 'hareket')}</Text>
                             </View>
 
                             {session.exercises.map((ex, eIdx) => {
@@ -181,12 +182,12 @@ export default function FeaturedPlanDetailScreen() {
                                     >
                                         <Text style={styles.exerciseName} numberOfLines={2}>
                                             {movement
-                                                ? (guideFor(movement)?.title ?? movement.name)
-                                                : 'Hareket bulunamadı'}
+                                                ? (getLanguage() === 'en' ? movement.name : guideFor(movement)?.title ?? movement.name)
+                                                : msg('Hareket bulunamadı')}
                                         </Text>
                                         <Text style={styles.exerciseSets}>
                                             {ex.targetSets} ×{' '}
-                                            {movement?.measurement === 'timed' ? 'süre' : ex.targetRepsMin}
+                                            {movement?.measurement === 'timed' ? msg('süre') : ex.targetRepsMin}
                                             {ex.targetRepsMax !== ex.targetRepsMin
                                                 ? `–${ex.targetRepsMax}`
                                                 : ''}
@@ -208,7 +209,7 @@ export default function FeaturedPlanDetailScreen() {
                         className="active:opacity-80"
                     >
                         <Ionicons name="add-circle-outline" size={20} color="white" />
-                        <Text style={styles.addBtnText}>{isSaving ? 'Ekleniyor…' : 'Planlarıma ekle'}</Text>
+                        <Text style={styles.addBtnText}>{isSaving ? msg('Ekleniyor…') : msg('Planlarıma ekle')}</Text>
                     </Pressable>
                 </View>
             </SafeAreaView>

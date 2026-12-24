@@ -1,3 +1,4 @@
+import { countLabel, msg, locale } from '../../i18n/language';
 import { activityMetrics } from '../../utils/setEntry';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -6,27 +7,14 @@ import { Colors as C } from '../../constants/theme';
 import { WorkoutSession } from '../../types/workout.types';
 import { isSameDay } from '../../utils/formatters';
 
-const labels = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-const months = [
-    'Ocak',
-    'Şubat',
-    'Mart',
-    'Nisan',
-    'Mayıs',
-    'Haziran',
-    'Temmuz',
-    'Ağustos',
-    'Eylül',
-    'Ekim',
-    'Kasım',
-    'Aralık',
-];
+const month = (date: Date) => date.toLocaleDateString(locale(), { month: 'long' });
 
 function shift(date: Date, days: number) {
     return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
 export function weekOf(date: Date, history: WorkoutSession[]) {
+    const labels = [msg('Pzt'), msg('Sal'), msg('Çar'), msg('Per'), msg('Cum'), msg('Cmt'), msg('Paz')];
     const monday = shift(date, -((date.getDay() + 6) % 7));
     return labels.map((label, i) => {
         const day = shift(monday, i);
@@ -76,18 +64,18 @@ export function WeekPicker({
             <View style={styles.row}>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Bugüne dön"
+                    accessibilityLabel={msg('Bugüne dön')}
                     onPress={() => onChange(new Date())}
                     style={styles.month}
                 >
                     <Ionicons name="calendar-outline" size={16} color={C.muted} />
                     <Text style={styles.label}>
-                        {months[date.getMonth()]} {date.getFullYear()}
+                        {month(date)} {date.getFullYear()}
                     </Text>
                 </Pressable>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Önceki hafta"
+                    accessibilityLabel={msg('Önceki hafta')}
                     onPress={() => onChange(shift(date, -7))}
                     style={styles.arrow}
                 >
@@ -95,7 +83,7 @@ export function WeekPicker({
                 </Pressable>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Sonraki hafta"
+                    accessibilityLabel={msg('Sonraki hafta')}
                     onPress={() => onChange(shift(date, 7))}
                     style={styles.arrow}
                 >
@@ -112,10 +100,9 @@ export function WeekPicker({
                             accessibilityLabel={
                                 day.getDate() +
                                 ' ' +
-                                months[day.getMonth()] +
+                                month(day) +
                                 ', ' +
-                                sessions.length +
-                                ' antrenman'
+                                countLabel(sessions.length, 'antrenman')
                             }
                             accessibilityState={{ selected }}
                             onPress={() => onChange(day)}
@@ -154,7 +141,7 @@ export function WeekSummary({ week, onPress }: { week: Week; onPress: () => void
             <Pressable onPress={onPress} style={styles.stat} accessibilityRole="button">
                 <View style={styles.row}>
                     <Ionicons name="flag-outline" size={16} color={C.brand} />
-                    <Text style={styles.label}>Antrenman</Text>
+                    <Text style={styles.label}>{msg('Antrenman')}</Text>
                 </View>
                 <Text style={styles.value}>{week.reduce((n, d) => n + d.sessions.length, 0)}</Text>
                 <View style={{ flexDirection: 'row', gap: 4, alignItems: 'center', height: 25 }}>
@@ -174,10 +161,10 @@ export function WeekSummary({ week, onPress }: { week: Week; onPress: () => void
             <Pressable onPress={onPress} style={styles.stat} accessibilityRole="button">
                 <View style={styles.row}>
                     <Ionicons name="time-outline" size={17} color={C.brand} />
-                    <Text style={styles.label}>Toplam süre</Text>
+                    <Text style={styles.label}>{msg('Toplam süre')}</Text>
                 </View>
                 <Text style={styles.value}>
-                    {mins} <Text style={{ fontSize: 16, color: C.muted }}>dk</Text>
+                    {mins} <Text style={{ fontSize: 16, color: C.muted }}>{msg('dk')}</Text>
                 </Text>
                 <Svg height={25} width="100%" viewBox="0 0 122 26" preserveAspectRatio="none">
                     <Path d={path + ' L121 25 L1 25 Z'} fill={C.tint} />

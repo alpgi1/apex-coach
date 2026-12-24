@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n/language';
 import ShortPlan from '../../src/components/ShortPlan';
 import { PlanTargets, Targets, readTargets } from '../../src/components/workout/PlanTargets';
 import { useUserStore } from '../../src/store/userStore';
@@ -51,7 +52,7 @@ export default function TemplateDetailScreen() {
             if (!templateId) return;
             try {
                 const loaded = await getTemplateById(templateId);
-                if (!loaded) throw Error('Plan bulunamadı');
+                if (!loaded) throw Error(msg('Plan bulunamadı'));
 
                 setTemplate(loaded);
                 setTemplateName(loaded.name);
@@ -63,7 +64,7 @@ export default function TemplateDetailScreen() {
                         return meta ? { templateExercise: te, exerciseMeta: meta } : null;
                     }),
                 );
-                if (entries.some((e) => !e)) throw Error('Hareket bulunamadı');
+                if (entries.some((e) => !e)) throw Error(msg('Hareket bulunamadı'));
                 setExercises(entries.filter((e): e is ExerciseEntry => e !== null));
             } catch (err) {
                 setTemplate(null);
@@ -139,10 +140,10 @@ export default function TemplateDetailScreen() {
             router.back();
         } catch (e) {
             Alert.alert(
-                'Plan kaydedilemedi',
+                msg('Plan kaydedilemedi'),
                 e instanceof Error && e.message.includes(' · ')
                     ? e.message
-                    : 'Hedefleri kontrol edip yeniden dene.',
+                    : msg('Hedefleri kontrol edip yeniden dene.'),
             );
             setSaving(false);
         }
@@ -150,10 +151,10 @@ export default function TemplateDetailScreen() {
 
     /* ── delete ──────────────────────────────────────────────── */
     const handleDelete = () => {
-        Alert.alert('Planı sil', 'Bu plan silinecek. Kaydettiğin antrenmanlar korunur.', [
-            { text: 'Vazgeç', style: 'cancel' },
+        Alert.alert(msg('Planı sil'), msg('Bu plan silinecek. Kaydettiğin antrenmanlar korunur.'), [
+            { text: msg('Vazgeç'), style: 'cancel' },
             {
-                text: 'Sil',
+                text: msg('Sil'),
                 style: 'destructive',
                 onPress: async () => {
                     if (!templateId) return;
@@ -161,7 +162,7 @@ export default function TemplateDetailScreen() {
                         await deleteTemplate(templateId, template?.updatedAt);
                         router.back();
                     } catch {
-                        Alert.alert('Plan silinemedi. Son sürümü açarak tekrar dene.');
+                        Alert.alert(msg('Plan silinemedi. Son sürümü açarak tekrar dene.'));
                     }
                 },
             },
@@ -182,7 +183,7 @@ export default function TemplateDetailScreen() {
     if (!template)
         return (
             <SafeAreaView className="flex-1 items-center justify-center bg-canvas px-5">
-                <Text className="text-ink">Plan veya hareketlerden biri yüklenemedi.</Text>
+                <Text className="text-ink">{msg('Plan veya hareketlerden biri yüklenemedi.')}</Text>
                 <Pressable
                     accessibilityRole="button"
                     className="p-4"
@@ -191,10 +192,10 @@ export default function TemplateDetailScreen() {
                         setRetry((n) => n + 1);
                     }}
                 >
-                    <Text className="text-brand">Tekrar dene</Text>
+                    <Text className="text-brand">{msg('Tekrar dene')}</Text>
                 </Pressable>
                 <Pressable accessibilityRole="button" className="p-4" onPress={() => router.back()}>
-                    <Text className="text-ink">Geri dön</Text>
+                    <Text className="text-ink">{msg('Geri dön')}</Text>
                 </Pressable>
             </SafeAreaView>
         );
@@ -204,7 +205,7 @@ export default function TemplateDetailScreen() {
             {/* ── SECTION 1 — HEADER ────────────────────────── */}
             <View className="flex-row items-center justify-between px-4 py-3">
                 <Pressable
-                    accessibilityLabel="Geri dön"
+                    accessibilityLabel={msg('Geri dön')}
                     accessibilityRole="button"
                     hitSlop={4}
                     onPress={() => router.back()}
@@ -214,7 +215,7 @@ export default function TemplateDetailScreen() {
                 </Pressable>
 
                 <Text className="text-ink text-lg font-bold" numberOfLines={1}>
-                    {templateName || 'Antrenman planı'}
+                    {templateName || msg('Antrenman planı')}
                 </Text>
 
                 <Pressable
@@ -222,7 +223,7 @@ export default function TemplateDetailScreen() {
                     disabled={saving || !canSave}
                     className={`px-4 py-2 active:opacity-70 ${!canSave ? 'opacity-40' : ''}`}
                 >
-                    <Text className="text-brand font-semibold text-base">Kaydet</Text>
+                    <Text className="text-brand font-semibold text-base">{msg('Kaydet')}</Text>
                 </Pressable>
             </View>
 
@@ -235,14 +236,14 @@ export default function TemplateDetailScreen() {
                 {/* ── SECTION 2 — TEMPLATE NAME ─────────────── */}
                 <View className="mb-4">
                     <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
-                        Plan adı
+                        {msg('Plan adı')}
                     </Text>
                     <TextInput
                         value={templateName}
                         onChangeText={setNameDirty}
-                        accessibilityLabel="Plan adı"
+                        accessibilityLabel={msg('Plan adı')}
                         maxLength={100}
-                        placeholder="Örn. Üst vücut A"
+                        placeholder={msg('Örn. Üst vücut A')}
                         placeholderTextColor={Colors.muted}
                         className="bg-soft rounded-xl px-4 py-3.5 text-ink text-base"
                     />
@@ -251,13 +252,13 @@ export default function TemplateDetailScreen() {
                 {/* ── SECTION 3 — DESCRIPTION ───────────────── */}
                 <View className="mb-6">
                     <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
-                        Açıklama (isteğe bağlı)
+                        {msg('Açıklama (isteğe bağlı)')}
                     </Text>
                     <TextInput
                         value={description}
                         onChangeText={setDescriptionDirty}
-                        accessibilityLabel="Plan açıklaması"
-                        placeholder="Örn. Omuz ve sırt çalışması"
+                        accessibilityLabel={msg('Plan açıklaması')}
+                        placeholder={msg('Örn. Omuz ve sırt çalışması')}
                         placeholderTextColor={Colors.muted}
                         multiline
                         numberOfLines={3}
@@ -272,7 +273,7 @@ export default function TemplateDetailScreen() {
                 {/* ── SECTION 4 — EXERCISES ─────────────────── */}
                 <View className="flex-row items-center justify-between mb-3">
                     <Text className="text-ink text-lg font-bold">
-                        Hareketler{exercises.length > 0 ? ` (${exercises.length})` : ''}
+                        {msg('Hareketler')}{exercises.length > 0 ? ` (${exercises.length})` : ''}
                     </Text>
                 </View>
 
@@ -340,7 +341,7 @@ export default function TemplateDetailScreen() {
                     onPress={() => setIsPickerVisible(true)}
                     className="border border-brand rounded-full py-3 items-center mb-6 active:opacity-70"
                 >
-                    <Text className="text-brand font-bold text-sm">+ Hareket ekle</Text>
+                    <Text className="text-brand font-bold text-sm">{msg('+ Hareket ekle')}</Text>
                 </Pressable>
 
                 {/* ── SECTION 5 — SAVE + DELETE ─────────────── */}
@@ -351,14 +352,14 @@ export default function TemplateDetailScreen() {
                         !canSave ? 'opacity-50' : ''
                     }`}
                 >
-                    <Text className="text-white font-bold text-base">Değişiklikleri kaydet</Text>
+                    <Text className="text-white font-bold text-base">{msg('Değişiklikleri kaydet')}</Text>
                 </Pressable>
 
                 <Pressable
                     onPress={handleDelete}
                     className="border border-negative rounded-full h-[52px] items-center justify-center active:opacity-70"
                 >
-                    <Text className="text-negative font-bold text-base">Planı sil</Text>
+                    <Text className="text-negative font-bold text-base">{msg('Planı sil')}</Text>
                 </Pressable>
             </ScrollView>
 

@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 
@@ -15,6 +16,6 @@ const buildClient = () =>
         },
     });
 export function getSupabase() {
-    if (!supabaseUrl || !supabaseAnonKey) throw new Error('Giriş hizmeti yapılandırılmadı.');
+    if (!supabaseUrl || !supabaseAnonKey) throw new Error(msg('Giriş hizmeti yapılandırılmadı.'));
     return (client ??= buildClient());
 }

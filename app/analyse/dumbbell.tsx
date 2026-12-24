@@ -1,3 +1,4 @@
+import { countLabel, msg, locale } from '../../src/i18n/language';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -46,27 +47,27 @@ export default function DumbbellScreen() {
             <View style={[styles.row, { paddingHorizontal: 16, paddingVertical: 10 }]}>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Geri dön"
+                    accessibilityLabel={msg('Geri dön')}
                     onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/analyse'))}
                     style={[styles.secondary, { borderRadius: 24, width: 48 }]}
                 >
                     <Ionicons name="chevron-back" size={22} color={C.ink} />
                 </Pressable>
                 <Text accessibilityRole="header" style={[styles.heading, { flex: 1 }]}>
-                    Dambıl kayıtları
+                    {msg('Dambıl kayıtları')}
                 </Text>
             </View>
             {failed ? (
                 <View style={styles.card}>
                     <Text accessibilityRole="alert" style={styles.copy}>
-                        Kayıtlar açılamadı. Seçimlerin değiştirilmedi.
+                        {msg('Kayıtlar açılamadı. Seçimlerin değiştirilmedi.')}
                     </Text>
                     <Pressable
                         accessibilityRole="button"
                         style={styles.secondary}
                         onPress={() => setRetry((n) => n + 1)}
                     >
-                        <Text style={styles.link}>Tekrar dene</Text>
+                        <Text style={styles.link}>{msg('Tekrar dene')}</Text>
                     </Pressable>
                 </View>
             ) : !data ? (
@@ -74,10 +75,9 @@ export default function DumbbellScreen() {
             ) : !data.rows.length ? (
                 <View style={styles.card}>
                     <Ionicons name="checkmark-circle-outline" color={C.positive} size={30} />
-                    <Text style={styles.heading}>İncelenecek set yok</Text>
+                    <Text style={styles.heading}>{msg('İncelenecek set yok')}</Text>
                     <Text style={styles.copy}>
-                        Burada yalnızca el başına mı yoksa toplam mı olduğu belirtilmemiş eski çift dambıl
-                        setleri görünür. Yeni ölçümler, tek dambıl hareketleri ve ısınmalar bu listeye girmez.
+                        {msg('Burada yalnızca el başına mı yoksa toplam mı olduğu belirtilmemiş eski çift dambıl setleri görünür. Yeni ölçümler, tek dambıl hareketleri ve ısınmalar bu listeye girmez.')}
                     </Text>
                 </View>
             ) : (
@@ -117,22 +117,22 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
             const updated = storePairPreview(data, next);
             setData(updated);
             setDraft(new Set(next.selected));
-            setStatus(undo ? 'Son seçim geri alındı.' : 'Seçimin bu cihazdaki önizlemeye kaydedildi.');
+            setStatus(undo ? msg('Son seçim geri alındı.') : msg('Seçimin bu cihazdaki önizlemeye kaydedildi.'));
         } catch {
             setFailed(true);
-            setStatus('Seçimin kaydedilemedi. Kayıtları yenileyip tekrar dene.');
+            setStatus(msg('Seçimin kaydedilemedi. Kayıtları yenileyip tekrar dene.'));
         }
     };
     const input = (label: string, value: string, change: (text: string) => void) => (
         <View style={{ flex: 1, minWidth: 119, gap: 4 }}>
             <Text style={styles.copy}>{label}</Text>
             <TextInput
-                accessibilityLabel={label + ' tarihi'}
-                accessibilityHint="Gün, ay ve dört basamaklı yıl"
+                accessibilityLabel={label + ' ' + msg('tarihi')}
+                accessibilityHint={msg('Gün, ay ve dört basamaklı yıl')}
                 editable={!changes && !failed}
                 maxLength={10}
                 value={value}
-                placeholder="GG.AA.YYYY"
+                placeholder={msg('GG.AA.YYYY')}
                 placeholderTextColor={C.muted}
                 style={styles.input}
                 onChangeText={(text) => {
@@ -146,7 +146,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
         const selected = draft.has(item.id);
         const date = new Date(item.startTime);
         const stamp =
-            dayInput(date) + ' · ' + date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            dayInput(date) + ' · ' + date.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
         const volume = item.weightKg * item.reps;
         return (
             <Pressable
@@ -160,12 +160,11 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                     ' ' +
                     item.exerciseName +
                     ' ' +
-                    item.setNumber +
-                    '. set ' +
+                    msg('$0. set', item.setNumber) + ' ' +
                     load(item.weightKg) +
                     ' × ' +
                     item.reps +
-                    ' tekrar, el başına say'
+                    ' ' + msg('tekrar, el başına say')
                 }
                 onPress={() => toggle(item.id)}
                 style={[styles.card, selected && { borderColor: C.brand, backgroundColor: C.tint }]}
@@ -177,8 +176,8 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                         </Text>
                         <Text style={styles.name}>{item.exerciseName}</Text>
                         <Text style={styles.copy}>
-                            {item.setNumber}. set{item.setType === 'DROP' ? ' · Azalan yük' : ''} ·{' '}
-                            {load(item.weightKg)} × {item.reps} tekrar
+                            {msg('$0. set', item.setNumber)}{item.setType === 'DROP' ? ' ' + msg('· Azalan yük') : ''} ·{' '}
+                            {load(item.weightKg)} × {item.reps} {msg('tekrar')}
                         </Text>
                     </View>
                     <Ionicons
@@ -189,8 +188,8 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                 </View>
                 <Text style={styles.link}>
                     {selected
-                        ? 'El başına · ' + load(volume) + ' → ' + load(volume * 2)
-                        : 'Kayıtlı hacim · ' + load(volume)}
+                        ? msg('El başına ·') + ' ' + load(volume) + ' → ' + load(volume * 2)
+                        : msg('Kayıtlı hacim ·') + ' ' + load(volume)}
                 </Text>
             </Pressable>
         );
@@ -206,27 +205,25 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
             ListHeaderComponent={
                 <View>
                     <View style={styles.card}>
-                        <Text style={styles.name}>İki dambılı nasıl kaydettin?</Text>
+                        <Text style={styles.name}>{msg('İki dambılı nasıl kaydettin?')}</Text>
                         <Text style={styles.copy}>
-                            Eski setlerde yalnızca tek elin ağırlığını yazdıysan o satırı seç. Önizlemede yük
-                            ikiyle çarpılır. Toplam ağırlık yazdıysan seçmeden bırak.
+                            {msg('Eski setlerde yalnızca tek elin ağırlığını yazdıysan o satırı seç. Önizlemede yük ikiyle çarpılır. Toplam ağırlık yazdıysan seçmeden bırak.')}
                         </Text>
                         <Text style={styles.caption}>
-                            Yalnızca bu cihazdaki önizleme değişir. Geçmişin, rekorların ve grafiklerin aynı
-                            kalır.
+                            {msg('Yalnızca bu cihazdaki önizleme değişir. Geçmişin, rekorların ve grafiklerin aynı kalır.')}
                         </Text>
                         <View style={styles.row}>
-                            {input('Başlangıç', from, setFrom)}
-                            {input('Bitiş', to, setTo)}
+                            {input(msg('Başlangıç'), from, setFrom)}
+                            {input(msg('Bitiş'), to, setTo)}
                         </View>
                         {!shown && (
                             <Text accessibilityRole="alert" style={styles.alert}>
-                                Tarihleri GG.AA.YYYY biçiminde gir. Bitiş başlangıçtan önce olamaz.
+                                {msg('Tarihleri GG.AA.YYYY biçiminde gir. Bitiş başlangıçtan önce olamaz.')}
                             </Text>
                         )}
                         {changes > 0 ? (
                             <Text style={styles.caption}>
-                                Tarihleri değiştirmek için önce seçimleri kaydet veya iptal et.
+                                {msg('Tarihleri değiştirmek için önce seçimleri kaydet veya iptal et.')}
                             </Text>
                         ) : (
                             <View style={styles.row}>
@@ -239,7 +236,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                                         setStatus('');
                                     }}
                                 >
-                                    <Text style={styles.link}>Tümü</Text>
+                                    <Text style={styles.link}>{msg('Tümü')}</Text>
                                 </Pressable>
                                 <Pressable
                                     accessibilityRole="button"
@@ -252,7 +249,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                                         setStatus('');
                                     }}
                                 >
-                                    <Text style={styles.link}>Son 30 gün</Text>
+                                    <Text style={styles.link}>{msg('Son 30 gün')}</Text>
                                 </Pressable>
                             </View>
                         )}
@@ -260,12 +257,12 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                     {shown && (
                         <View style={styles.card}>
                             <Text style={styles.caption}>
-                                {shown.length} set · {totals.count} el başına
+                                {countLabel(shown.length, 'set')} · {totals.count} {msg('el başına')}
                             </Text>
                             <Text accessibilityLiveRegion="polite" style={styles.heading}>
                                 {load(totals.before)} → {load(totals.after)}
                             </Text>
-                            <Text style={styles.copy}>Listelenen setlerin kayıtlı hacmi ve önizlemesi</Text>
+                            <Text style={styles.copy}>{msg('Listelenen setlerin kayıtlı hacmi ve önizlemesi')}</Text>
                             {status !== '' && (
                                 <Text
                                     accessibilityRole={failed ? 'alert' : 'text'}
@@ -277,7 +274,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                             )}
                             {failed ? (
                                 <Pressable accessibilityRole="button" onPress={reload} style={styles.secondary}>
-                                    <Text style={styles.link}>Kayıtları yenile</Text>
+                                    <Text style={styles.link}>{msg('Kayıtları yenile')}</Text>
                                 </Pressable>
                             ) : changes > 0 ? (
                                 <View style={styles.row}>
@@ -286,7 +283,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                                         style={styles.primary}
                                         onPress={() => save(false)}
                                     >
-                                        <Text style={styles.white}>{changes} değişikliği kaydet</Text>
+                                        <Text style={styles.white}>{changes} {msg('değişikliği kaydet')}</Text>
                                     </Pressable>
                                     <Pressable
                                         accessibilityRole="button"
@@ -296,7 +293,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                                             setStatus('');
                                         }}
                                     >
-                                        <Text style={styles.link}>İptal</Text>
+                                        <Text style={styles.link}>{msg('İptal')}</Text>
                                     </Pressable>
                                 </View>
                             ) : (
@@ -306,7 +303,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
                                         onPress={() => save(true)}
                                         style={styles.secondary}
                                     >
-                                        <Text style={styles.link}>Son kaydı geri al · tüm tarihler</Text>
+                                        <Text style={styles.link}>{msg('Son kaydı geri al · tüm tarihler')}</Text>
                                     </Pressable>
                                 )
                             )}
@@ -316,7 +313,7 @@ function Preview({ initial, reload }: { initial: PairSnapshot; reload: () => voi
             }
             ListEmptyComponent={
                 shown ? (
-                    <Text style={[styles.copy, { marginHorizontal: 16 }]}>Bu aralıkta uygun bir set yok.</Text>
+                    <Text style={[styles.copy, { marginHorizontal: 16 }]}>{msg('Bu aralıkta uygun bir set yok.')}</Text>
                 ) : null
             }
         />

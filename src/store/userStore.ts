@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import { create } from 'zustand';
 
 type WeightUnit = 'KG' | 'LBS';
@@ -49,7 +50,7 @@ export const useUserStore = create<UserStoreState>()((set) => ({
 export function restoreProfile(raw: string) {
     const settings = JSON.parse(raw);
     if (!settings || typeof settings !== 'object' || Array.isArray(settings))
-        throw new Error('Geçersiz profil');
+        throw new Error(msg('Geçersiz profil'));
     const { name, weightUnit, targetRIR, profilePhoto, restTimerDuration, autoStartRestTimer } = settings;
     useUserStore.setState({
         name: typeof name === 'string' ? name.slice(0, 80) : '',

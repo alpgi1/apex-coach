@@ -1,3 +1,5 @@
+import { msg, locale } from '../../src/i18n/language';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -42,20 +44,6 @@ interface QuickAction {
     prompt: string;
 }
 
-const QUICK_ACTIONS: QuickAction[] = [
-    {
-        label: 'Haftamı değerlendir',
-        prompt: 'Bu haftaki antrenmanlarımı değerlendir. Neler iyi gitti, neleri değiştirebilirim?',
-    },
-    {
-        label: 'Sıradaki antrenman',
-        prompt: 'Geçmişime göre sıradaki antrenmanda hangi kas gruplarını çalıştırabilirim? Neden?',
-    },
-    { label: 'Yorgunluk belirtileri', prompt: 'Son antrenmanlarımda yorgunluk işaretleri var mı?' },
-    { label: 'Haftalık hacmim', prompt: 'Haftalık antrenman hacmimi kas gruplarına göre değerlendir.' },
-    { label: 'Toparlanma önerileri', prompt: 'Son antrenmanlarıma göre toparlanmam için ne önerirsin?' },
-];
-
 /* ── Thinking dots component ───────────────────────── */
 
 function ThinkingDots() {
@@ -82,7 +70,7 @@ function ThinkingDots() {
 
     return (
         <View style={dotStyles.container}>
-            <Text style={dotStyles.label}>Düşünüyor</Text>
+            <Text style={dotStyles.label}>{msg('Düşünüyor')}</Text>
             {dots.map((dot, i) => (
                 <Animated.Text
                     key={i}
@@ -112,6 +100,20 @@ const dotStyles = StyleSheet.create({
 /* ── component ─────────────────────────────────────── */
 
 export default function CoachScreen() {
+    useLanguage();
+    const QUICK_ACTIONS: QuickAction[] = [
+        {
+            label: msg('Haftamı değerlendir'),
+            prompt: msg('Bu haftaki antrenmanlarımı değerlendir. Neler iyi gitti, neleri değiştirebilirim?'),
+        },
+        {
+            label: msg('Sıradaki antrenman'),
+            prompt: msg('Geçmişime göre sıradaki antrenmanda hangi kas gruplarını çalıştırabilirim? Neden?'),
+        },
+        { label: msg('Yorgunluk belirtileri'), prompt: msg('Son antrenmanlarımda yorgunluk işaretleri var mı?') },
+        { label: msg('Haftalık hacmim'), prompt: msg('Haftalık antrenman hacmimi kas gruplarına göre değerlendir.') },
+        { label: msg('Toparlanma önerileri'), prompt: msg('Son antrenmanlarıma göre toparlanmam için ne önerirsin?') },
+    ];
     const [messages, setMessages] = useState<ChatMessage[]>([]);
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [inputText, setInputText] = useState('');
@@ -156,9 +158,9 @@ export default function CoachScreen() {
                 if (!current() || !mounted) return;
                 setConversationId(latest.id);
                 setMessages(items);
-                if (items.at(-1)?.role === 'user') setError('Yanıt bekleyen mesajı incele ve tekrar dene.');
+                if (items.at(-1)?.role === 'user') setError(msg('Yanıt bekleyen mesajı incele ve tekrar dene.'));
             } catch {
-                if (mounted) Alert.alert('Son sohbet açılamadı.');
+                if (mounted) Alert.alert(msg('Son sohbet açılamadı.'));
             } finally {
                 if (mounted) setReady(true);
             }
@@ -182,7 +184,7 @@ export default function CoachScreen() {
         try {
             setConversations(await getAllConversations());
         } catch {
-            Alert.alert('Sohbetler açılamadı.');
+            Alert.alert(msg('Sohbetler açılamadı.'));
         }
     };
     const openConversation = async (id: string) => {
@@ -193,20 +195,20 @@ export default function CoachScreen() {
             setConversationId(id);
             setMessages(items);
             setInputText('');
-            setError(items.at(-1)?.role === 'user' ? 'Yanıt bekleyen mesajı incele ve tekrar dene.' : null);
+            setError(items.at(-1)?.role === 'user' ? msg('Yanıt bekleyen mesajı incele ve tekrar dene.') : null);
             setConversations(null);
         } catch {
-            Alert.alert('Sohbet açılamadı.');
+            Alert.alert(msg('Sohbet açılamadı.'));
         }
     };
     const remove = (id: string) =>
         Alert.alert(
-            'Sohbeti cihazdan sil',
-            'Bu hesabın seçili sohbeti ve gönderilmemiş istekleri bu cihazdan silinecek. Sunucudaki tekrar deneme kopyası yaklaşık 24 saatte temizlenir.',
+            msg('Sohbeti cihazdan sil'),
+            msg('Bu hesabın seçili sohbeti ve gönderilmemiş istekleri bu cihazdan silinecek. Sunucudaki tekrar deneme kopyası yaklaşık 24 saatte temizlenir.'),
             [
-                { text: 'Vazgeç', style: 'cancel' },
+                { text: msg('Vazgeç'), style: 'cancel' },
                 {
-                    text: 'Sil',
+                    text: msg('Sil'),
                     style: 'destructive',
                     onPress: async () => {
                         if (!current() || sending.current) return;
@@ -216,7 +218,7 @@ export default function CoachScreen() {
                             if (id === conversationId) handleNewChat();
                             else setConversations((list) => list?.filter((c) => c.id !== id) ?? null);
                         } catch {
-                            Alert.alert('Sohbet silinemedi.');
+                            Alert.alert(msg('Sohbet silinemedi.'));
                         }
                     },
                 },
@@ -244,7 +246,7 @@ export default function CoachScreen() {
             );
             setReview({ message, retry, prior, history, localCount, pendingCount });
         } catch {
-            Alert.alert('Paylaşım içeriği hazırlanamadı. Mesaj gönderilmedi.');
+            Alert.alert(msg('Paylaşım içeriği hazırlanamadı. Mesaj gönderilmedi.'));
         }
     };
 
@@ -272,13 +274,13 @@ export default function CoachScreen() {
         } catch (error) {
             if (!current()) return;
             if (!prompt) {
-                Alert.alert('Mesaj kaydedilemedi', 'İstek gönderilmedi. Cihazda yer açıp tekrar dene.');
-                if (review.retry) setError('Bekleyen mesajı yeniden incele.');
+                Alert.alert(msg('Mesaj kaydedilemedi'), msg('İstek gönderilmedi. Cihazda yer açıp tekrar dene.'));
+                if (review.retry) setError(msg('Bekleyen mesajı yeniden incele.'));
             } else if (error instanceof HttpError && error.status === 409) {
-                setError('İstek işleniyor veya özet değişti. Tekrar kontrol et. Sorun sürerse yeni sohbet aç.');
+                setError(msg('İstek işleniyor veya özet değişti. Tekrar kontrol et. Sorun sürerse yeni sohbet aç.'));
             } else if (error instanceof HttpError && error.status === 429) {
-                setError('İstek sınırına ulaştın. Biraz bekleyip yeniden dene.');
-            } else setError('Yanıt alınamadı. Aynı mesajı inceleyip tekrar dene.');
+                setError(msg('İstek sınırına ulaştın. Biraz bekleyip yeniden dene.'));
+            } else setError(msg('Yanıt alınamadı. Aynı mesajı inceleyip tekrar dene.'));
         } finally {
             sending.current = false;
             setIsLoading(false);
@@ -318,7 +320,7 @@ export default function CoachScreen() {
                     <View style={styles.aiAvatar}>
                         <Ionicons name="sparkles" size={13} color={AI_COLOR} />
                     </View>
-                    <Text style={styles.aiLabel}>Apex Koç</Text>
+                    <Text style={styles.aiLabel}>{msg('Apex Koç')}</Text>
                 </View>
                 <View style={styles.aiContent}>
                     <Markdown style={markdownStyles} onLinkPress={() => false} rules={{ image: () => null }}>
@@ -334,8 +336,8 @@ export default function CoachScreen() {
             <View style={styles.emptyIconWrapper}>
                 <Ionicons name="sparkles" size={32} color={AI_COLOR} />
             </View>
-            <Text style={styles.emptyTitle}>Apex Koç</Text>
-            <Text style={styles.emptySubtitle}>Bugün neyi konuşalım?</Text>
+            <Text style={styles.emptyTitle}>{msg('Apex Koç')}</Text>
+            <Text style={styles.emptySubtitle}>{msg('Bugün neyi konuşalım?')}</Text>
             <View style={styles.quickActionsContainer}>
                 <View style={styles.quickActionsRow}>
                     {QUICK_ACTIONS.slice(0, 2).map((action) => (
@@ -404,20 +406,20 @@ export default function CoachScreen() {
             >
                 <SafeAreaView style={styles.container}>
                     <View style={styles.header}>
-                        <Text style={styles.headerTitle}>Sohbetler</Text>
+                        <Text style={styles.headerTitle}>{msg('Sohbetler')}</Text>
                         <Pressable
                             accessibilityRole="button"
                             className="py-3 px-2"
                             onPress={() => setConversations(null)}
                         >
-                            <Text className="text-brand">Kapat</Text>
+                            <Text className="text-brand">{msg('Kapat')}</Text>
                         </Pressable>
                     </View>
                     <FlatList
                         data={conversations ?? []}
                         keyExtractor={(item) => item.id}
                         contentContainerStyle={{ padding: 20 }}
-                        ListEmptyComponent={<Text className="text-muted">Bu cihazda kayıtlı sohbet yok.</Text>}
+                        ListEmptyComponent={<Text className="text-muted">{msg('Bu cihazda kayıtlı sohbet yok.')}</Text>}
                         renderItem={({ item }) => (
                             <View className="flex-row items-center mb-3 bg-surface rounded-2xl">
                                 <Pressable
@@ -429,13 +431,13 @@ export default function CoachScreen() {
                                         {item.title}
                                     </Text>
                                     <Text className="text-muted">
-                                        {new Date(item.updatedAt).toLocaleDateString('tr-TR')}
+                                        {new Date(item.updatedAt).toLocaleDateString(locale())}
                                     </Text>
                                 </Pressable>
                                 <Pressable
                                     className="p-4"
                                     accessibilityRole="button"
-                                    accessibilityLabel={item.title + ' sohbetini sil'}
+                                    accessibilityLabel={item.title + ' ' + msg('sohbetini sil')}
                                     onPress={() => remove(item.id)}
                                 >
                                     <Ionicons name="trash-outline" size={21} color={Colors.negative} />
@@ -452,15 +454,15 @@ export default function CoachScreen() {
                         <Ionicons name="sparkles" size={16} color={AI_COLOR} />
                     </View>
                     <View>
-                        <Text style={styles.headerTitle}>Apex Koç</Text>
-                        <Text style={styles.headerSub}>Gemini destekli</Text>
+                        <Text style={styles.headerTitle}>{msg('Apex Koç')}</Text>
+                        <Text style={styles.headerSub}>{msg('Gemini destekli')}</Text>
                     </View>
                 </View>
                 <View className="flex-row gap-2">
                     <Pressable
                         disabled={busy}
                         accessibilityRole="button"
-                        accessibilityLabel="Sohbet geçmişi"
+                        accessibilityLabel={msg('Sohbet geçmişi')}
                         onPress={openHistory}
                         style={styles.headerActionBtn}
                     >
@@ -469,7 +471,7 @@ export default function CoachScreen() {
                     <Pressable
                         disabled={busy}
                         accessibilityRole="button"
-                        accessibilityLabel="Yeni sohbet"
+                        accessibilityLabel={msg('Yeni sohbet')}
                         onPress={handleNewChat}
                         hitSlop={8}
                         style={styles.headerActionBtn}
@@ -502,7 +504,7 @@ export default function CoachScreen() {
                                             <View style={styles.aiAvatar}>
                                                 <Ionicons name="sparkles" size={13} color={AI_COLOR} />
                                             </View>
-                                            <Text style={styles.aiLabel}>Apex Koç</Text>
+                                            <Text style={styles.aiLabel}>{msg('Apex Koç')}</Text>
                                         </View>
                                         <View style={styles.aiContent}>
                                             <ThinkingDots />
@@ -526,7 +528,7 @@ export default function CoachScreen() {
                     <View style={styles.inputRow}>
                         <TextInput
                             style={styles.textInput}
-                            placeholder={unanswered ? 'Önce bekleyen mesajı kontrol et' : 'Apex Koç’a yaz…'}
+                            placeholder={unanswered ? msg('Önce bekleyen mesajı kontrol et') : msg('Apex Koç’a yaz…')}
                             placeholderTextColor={Colors.muted}
                             value={inputText}
                             onChangeText={setInputText}
@@ -536,7 +538,7 @@ export default function CoachScreen() {
                         />
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="Mesajı incele"
+                            accessibilityLabel={msg('Mesajı incele')}
                             onPress={() => handleSend()}
                             disabled={!inputText.trim() || busy || unanswered}
                             style={[
@@ -552,7 +554,7 @@ export default function CoachScreen() {
                         </Pressable>
                     </View>
                     <Text style={styles.disclaimer}>
-                        Göndermeden önce Gemini ile paylaşacağın bilgileri seç. Yanıtları doğrula.
+                        {msg('Göndermeden önce Gemini ile paylaşacağın bilgileri seç. Yanıtları doğrula.')}
                     </Text>
                 </View>
             </View>

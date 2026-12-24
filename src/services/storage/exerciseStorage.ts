@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import {
     EquipmentType,
     ExerciseCategory,
@@ -158,7 +159,7 @@ export const searchExercises = async (filters: {
 
 export class StaleExerciseError extends Error {
     constructor() {
-        super('Hareket değişti. Son sürümü açıp tekrar dene.');
+        super(msg('Hareket değişti. Son sürümü açıp tekrar dene.'));
     }
 }
 
@@ -174,7 +175,7 @@ export const saveCustomExercise = async (
         DEFAULT_EXERCISES.some((e) => e.id === exercise.id) ||
         canonicalId(exercise.id) !== exercise.id
     )
-        throw Error('Katalog hareketi değiştirilemez.');
+        throw Error(msg('Katalog hareketi değiştirilemez.'));
     if (
         initial
             ? !prior ||
@@ -189,7 +190,7 @@ export const saveCustomExercise = async (
         throw new StaleExerciseError();
     const name = exercise.name.trim();
     if (!name || name.length > 100 || (exercise.instructions?.length ?? 0) > 2000)
-        throw Error('Adı veya notları kontrol et.');
+        throw Error(msg('Adı veya notları kontrol et.'));
     const e = { ...exercise, name, isCustom: true, updatedAt: new Date().toISOString() };
     if (prior) {
         e.measurement = prior.measurement ?? (prior.equipment === 'BODYWEIGHT' ? 'body' : 'strength');
@@ -249,7 +250,7 @@ export const getPersonalRecord = async (exerciseId: string): Promise<PersonalRec
 export const updateExerciseInstructions = async (id: string, instructions: string): Promise<void> => {
     const handle = db;
     const exercise = await getExerciseById(id);
-    if (handle !== db || !exercise?.isCustom) throw Error('Kişisel hareket bulunamadı.');
+    if (handle !== db || !exercise?.isCustom) throw Error(msg('Kişisel hareket bulunamadı.'));
     await saveCustomExercise({ ...exercise, instructions }, exercise);
 };
 

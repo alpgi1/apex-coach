@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -29,9 +30,9 @@ export default function SyncIssues() {
     }, [revision, pending, busy]);
     const describe = (text: string) => {
         const item = JSON.parse(text);
-        if (!item) return 'Silinmiş';
+        if (!item) return msg('Silinmiş');
         if (item.isCustom)
-            return [item.name, item.archived ? 'Arşivlendi' : 'Kullanımda', item.instructions]
+            return [item.name, item.archived ? msg('Arşivlendi') : msg('Kullanımda'), item.instructions]
                 .filter(Boolean)
                 .join('\n');
         if (item.weightKg != null)
@@ -50,11 +51,11 @@ export default function SyncIssues() {
                     targetWeightKg?: number;
                 }) =>
                     [
-                        names.get(e.exerciseId) ?? 'Hareket',
+                        names.get(e.exerciseId) ?? msg('Hareket'),
                         e.targetSets +
                             ' × ' +
                             (e.targetDurationSec
-                                ? e.targetDurationSec + ' sn'
+                                ? e.targetDurationSec + ' ' + msg('sn')
                                 : e.targetRepsMin +
                                   (e.targetRepsMax && e.targetRepsMax !== e.targetRepsMin
                                       ? '–' + e.targetRepsMax
@@ -74,7 +75,7 @@ export default function SyncIssues() {
     const choose = (row: Conflict, action: Resolution) => {
         const perform = () => {
             if (useSync.getState().busy) {
-                Alert.alert('Eşitlemenin bitmesini bekle.');
+                Alert.alert(msg('Eşitlemenin bitmesini bekle.'));
                 return;
             }
             try {
@@ -82,14 +83,14 @@ export default function SyncIssues() {
                 useSync.setState((s) => ({ revision: s.revision + 1 }));
                 void syncNow();
             } catch {
-                Alert.alert('Bu kayıt değişti. Yeniden eşitle ve karşılaştır.');
+                Alert.alert(msg('Bu kayıt değişti. Yeniden eşitle ve karşılaştır.'));
             }
         };
         if (action === 'copy') perform();
         else
-            Alert.alert('Seçilen sürüm korunsun mu?', 'Diğer sürümün içeriği kaybolabilir.', [
-                { text: 'Vazgeç', style: 'cancel' },
-                { text: 'Seçimi uygula', onPress: perform },
+            Alert.alert(msg('Seçilen sürüm korunsun mu?'), msg('Diğer sürümün içeriği kaybolabilir.'), [
+                { text: msg('Vazgeç'), style: 'cancel' },
+                { text: msg('Seçimi uygula'), onPress: perform },
             ]);
     };
     if (!status && !issues.length && !conflicts.length) return null;
@@ -107,14 +108,14 @@ export default function SyncIssues() {
                 >
                     <Text style={{ fontFamily: 'Outfit_700Bold', color: C.ink }}>
                         {row.kind === 'weight'
-                            ? 'Aynı güne ait iki ölçüm'
+                            ? msg('Aynı güne ait iki ölçüm')
                             : row.kind === 'exercise'
-                              ? 'Özel hareket değişti'
-                              : 'Plan değişti'}
+                              ? msg('Özel hareket değişti')
+                              : msg('Plan değişti')}
                     </Text>
-                    <Text style={{ color: C.brand }}>Bu cihaz</Text>
+                    <Text style={{ color: C.brand }}>{msg('Bu cihaz')}</Text>
                     <Text style={{ color: C.ink }}>{describe(row.payload)}</Text>
-                    <Text style={{ color: C.brand }}>Sunucu</Text>
+                    <Text style={{ color: C.brand }}>{msg('Sunucu')}</Text>
                     <Text style={{ color: C.ink }}>{describe(row.remote)}</Text>
                     {(['copy', 'local', 'remote'] as const).map((action) => {
                         if (action === 'copy' && (row.payload === 'null' || row.kind !== 'template'))
@@ -137,11 +138,11 @@ export default function SyncIssues() {
                                 <Text style={{ color: action === 'copy' ? C.surface : C.brand }}>
                                     {action === 'copy'
                                         ? row.remote === 'null'
-                                            ? 'Yeni plan olarak kurtar'
-                                            : 'İki planı da koru'
+                                            ? msg('Yeni plan olarak kurtar')
+                                            : msg('İki planı da koru')
                                         : action === 'local'
-                                          ? 'Cihazdaki seçimi uygula'
-                                          : 'Sunucudaki seçimi uygula'}
+                                          ? msg('Cihazdaki seçimi uygula')
+                                          : msg('Sunucudaki seçimi uygula')}
                                 </Text>
                             </Pressable>
                         );
@@ -163,13 +164,13 @@ export default function SyncIssues() {
                     }
                 >
                     <Text style={{ color: C.ink }}>
-                        {{ template: 'Plan', workout: 'Seans', weight: 'Ölçüm', exercise: 'Hareket' }[row.kind]}{' '}
-                        · {row.attempts} deneme · {row.failure === 'offline' ? 'Bağlantı yok' : row.failure}
+                        {{ template: msg('Plan'), workout: msg('Seans'), weight: msg('Ölçüm'), exercise: msg('Hareket') }[row.kind]}{' '}
+                        · {row.attempts} {msg('deneme ·')} {row.failure === 'offline' ? msg('Bağlantı yok') : row.failure}
                     </Text>
                     <Text style={{ color: C.brand }}>
                         {row.kind === 'template' && row.operation !== 'delete'
-                            ? 'Planı incele'
-                            : 'Yeniden dene'}
+                            ? msg('Planı incele')
+                            : msg('Yeniden dene')}
                     </Text>
                 </Pressable>
             ))}

@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { useUserStore } from '../../store/userStore';
 import { Colors } from '../../constants/theme';
 import { Text, View } from 'react-native';
@@ -55,7 +56,7 @@ export default function WeightLineChart({ data }: WeightLineChartProps) {
             />
             {minVal === maxVal && (
                 <Text style={{ color: Colors.muted, fontSize: 11, textAlign: 'center', marginTop: 4 }}>
-                    Log more entries to see a trend
+                    {msg('Değişimi görmek için daha fazla ölçüm ekle')}
                 </Text>
             )}
         </View>

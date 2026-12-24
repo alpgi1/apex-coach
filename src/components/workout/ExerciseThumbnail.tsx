@@ -1,3 +1,4 @@
+import { msg, getLanguage } from '../../i18n/language';
 import { kindOf } from '../../utils/setEntry';
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
@@ -10,25 +11,25 @@ import type { ExerciseMetadata } from '../../types/exercise.types';
 export const exerciseLabel = (key: string) => labels[key] ?? key.replace(/_/g, ' ');
 
 const labels: Record<string, string> = {
-    CHEST: 'Göğüs',
-    BACK: 'Sırt',
-    LEGS: 'Bacak',
-    SHOULDERS: 'Omuz',
-    ARMS: 'Kol',
-    CORE: 'Merkez',
-    FULL_BODY: 'Tüm vücut',
-    DUMBBELL: 'Dambıl',
-    BARBELL: 'Bar',
-    BODYWEIGHT: 'Vücut ağırlığı',
-    MACHINE: 'Makine',
-    CABLE: 'Kablo',
-    SMITH_MACHINE: 'Smith makinesi',
-    KETTLEBELL: 'Kettlebell',
-    OTHER: 'Diğer',
+    get CHEST() { return msg('Göğüs'); },
+    get BACK() { return msg('Sırt'); },
+    get LEGS() { return msg('Bacak'); },
+    get SHOULDERS() { return msg('Omuz'); },
+    get ARMS() { return msg('Kol'); },
+    get CORE() { return msg('Merkez'); },
+    get FULL_BODY() { return msg('Tüm vücut'); },
+    get DUMBBELL() { return msg('Dambıl'); },
+    get BARBELL() { return msg('Bar'); },
+    get BODYWEIGHT() { return msg('Vücut ağırlığı'); },
+    get MACHINE() { return msg('Makine'); },
+    get CABLE() { return msg('Kablo'); },
+    get SMITH_MACHINE() { return msg('Smith makinesi'); },
+    get KETTLEBELL() { return msg('Kettlebell'); },
+    get OTHER() { return msg('Diğer'); },
 };
 
 export function subtitle(ex: ExerciseMetadata) {
-    return ex.isCustom ? 'Kişisel · ' + ex.id.slice(-6) : guideFor(ex)?.title;
+    return ex.isCustom ? msg('Kişisel ·') + ' ' + ex.id.slice(-6) : getLanguage() === 'tr' ? guideFor(ex)?.title : undefined;
 }
 const hasPhoto = new Set([
     'Dumbbell Shoulder Press',

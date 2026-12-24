@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import * as SQLite from 'expo-sqlite';
 
 // Keep unowned legacy data intact. Only reuse the original file for its bound owner.
@@ -17,7 +18,7 @@ export function selectDatabase(userId: string, legacy = false): boolean {
     const next = SQLite.openDatabaseSync(file);
     try {
         if (next.getFirstSync<{ quick_check: string }>('PRAGMA quick_check(1)')?.quick_check !== 'ok')
-            throw new Error('Veritabanı denetimi başarısız.');
+            throw new Error(msg('Veritabanı denetimi başarısız.'));
         const hasOwner = next.getFirstSync(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_owner'",
         );
@@ -30,14 +31,14 @@ export function selectDatabase(userId: string, legacy = false): boolean {
         }
         if (!bound) {
             if (next.getFirstSync("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workout_sessions'"))
-                throw new Error('Bu dosyanın hesap bilgisi doğrulanamadı.');
+                throw new Error(msg('Bu dosyanın hesap bilgisi doğrulanamadı.'));
             next.execSync(
                 'CREATE TABLE IF NOT EXISTS account_owner (slot INTEGER PRIMARY KEY CHECK(slot=1), id TEXT NOT NULL)',
             );
             next.runSync('INSERT OR IGNORE INTO account_owner VALUES (1,?)', userId);
         }
         if (next.getFirstSync<{ id: string }>('SELECT id FROM account_owner WHERE slot=1')?.id !== userId)
-            throw new Error('Hesap eşleşmedi');
+            throw new Error(msg('Hesap eşleşmedi'));
         db = next;
         owner = userId;
         initializeDatabase();
@@ -221,7 +222,6 @@ export const initializeDatabase = () => {
             messageId TEXT PRIMARY KEY REFERENCES chat_messages(id) ON DELETE CASCADE,
             approval TEXT NOT NULL
         );
-
 
         -- ==========================================
         -- BODY WEIGHT LOGS

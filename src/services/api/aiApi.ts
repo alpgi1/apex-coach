@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { randomUUID } from 'expo-crypto';
 import { apiRequest } from './client';
 
@@ -37,7 +38,7 @@ export function boundedHistory(history: ChatHistory): ChatHistory {
 export async function trainingPreview(days = 7) {
     const { data } = await apiRequest<{ data: TrainingPreview }>('GET', '/api/v1/ai/preview?days=' + days);
     if (!/^[a-f0-9]{64}$/.test(data.digest) || !data.text || data.text.length > 12000)
-        throw new Error('Özet doğrulanamadı.');
+        throw new Error(msg('Özet doğrulanamadı.'));
     return data;
 }
 

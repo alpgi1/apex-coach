@@ -1,10 +1,11 @@
+import { msg, decimalSeparator } from '../../i18n/language';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Colors as C } from '../../constants/theme';
 import { getRpeHexColor, getRpeLabel } from '../../utils/formatters';
 
 const options = [1, 2, 3, 4, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
-const format = (n: number) => String(n).replace('.', ',');
+const format = (n: number) => String(n).replace('.', decimalSeparator());
 
 interface RPESelectorProps {
     value: number | undefined;
@@ -22,8 +23,8 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
         <>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={setNumber ? setNumber + '. set zorluk seç' : 'Zorluk seç'}
-                accessibilityValue={{ text: value != null ? 'RPE ' + display : 'Seçilmedi' }}
+                accessibilityLabel={setNumber ? msg('$0. set zorluk seç', setNumber) : msg('Zorluk seç')}
+                accessibilityValue={{ text: value != null ? 'RPE ' + display : msg('Seçilmedi') }}
                 disabled={disabled}
                 style={[styles.button, { backgroundColor: C.surface, marginHorizontal: 3 }]}
                 onPress={() => setPreview(value ?? 8)}
@@ -42,7 +43,7 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
                 <Modal transparent visible animationType="fade" onRequestClose={close}>
                     <View style={styles.overlay}>
                         <Pressable
-                            accessibilityLabel="Zorluk seçimini kapat"
+                            accessibilityLabel={msg('Zorluk seçimini kapat')}
                             accessibilityRole="button"
                             onPress={close}
                             style={StyleSheet.absoluteFill}
@@ -52,10 +53,10 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
                             contentContainerStyle={{ gap: 12, padding: 20, paddingBottom: 32 }}
                         >
                             <Text accessibilityRole="header" style={styles.heading}>
-                                Zorluk derecesi
+                                {msg('Zorluk derecesi')}
                             </Text>
                             <Text style={styles.copy}>
-                                Bu set sana ne kadar zor geldi? 1 çok kolay, 10 en yüksek efor.
+                                {msg('Bu set sana ne kadar zor geldi? 1 çok kolay, 10 en yüksek efor.')}
                             </Text>
                             <View style={styles.grid}>
                                 {options.map((n) => (
@@ -87,7 +88,7 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
                                     close();
                                 }}
                             >
-                                <Text style={[styles.link, styles.white]}>RPE {format(preview)} seç</Text>
+                                <Text style={[styles.link, styles.white]}>RPE {format(preview)} {msg('seç')}</Text>
                             </Pressable>
                             <View style={styles.grid}>
                                 {value != null && onClear && (
@@ -99,7 +100,7 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
                                             close();
                                         }}
                                     >
-                                        <Text style={styles.link}>Temizle</Text>
+                                        <Text style={styles.link}>{msg('Temizle')}</Text>
                                     </Pressable>
                                 )}
                                 <Pressable
@@ -107,7 +108,7 @@ export default function RPESelector({ value, onChange, disabled, setNumber, onCl
                                     style={[styles.button, styles.option]}
                                     onPress={close}
                                 >
-                                    <Text style={styles.link}>Vazgeç</Text>
+                                    <Text style={styles.link}>{msg('Vazgeç')}</Text>
                                 </Pressable>
                             </View>
                         </ScrollView>

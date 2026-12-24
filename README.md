@@ -4,6 +4,8 @@
 
 The supported app targets are Android and iOS. Web is experimental and requires separate browser storage and bundling work. The responsive test harness uses mock services and SQLite in memory. Its results do not establish browser compatibility.
 
+Choose **English** or **Türkçe** on the sign-in and sign-up screens or in **Profile → Preferences → Language**. The preference is stored on this device, independent of the account. On first launch, a Turkish device locale selects Turkish. Other locales select English. Changing languages preserves user notes, saved workout names and chat history. Both languages include offline exercise guides.
+
 This checkout includes the [implementation plan and verification log](docs/uygulama/README.md) for the [original audit](docs/audit/README.md). The TestFlight link below refers to the existing distribution. These changes have not been deployed.
 
 Use Node 24 and Python 3.10+ for local checks. Run `npm ci` and `npm run check`. Run `bash mvnw test` from `backend` with JDK 21 and a **disposable PostgreSQL 17 database**. The CI workflow shows the environment variables. Flyway will migrate the connected database through V20. Back up existing data and rehearse on a copy before a rollout. Upgrade the server before connecting a new client.

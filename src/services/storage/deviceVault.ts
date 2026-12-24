@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -14,7 +15,7 @@ function edit<T>(task: () => Promise<T>) {
     return work;
 }
 function safe(id: string) {
-    if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('Geçersiz kimlik');
+    if (!id || !/^[A-Za-z0-9_-]+$/.test(id)) throw new Error(msg('Geçersiz kimlik'));
     return id;
 }
 const registry = (account: string) => 'apex-device-keys.' + safe(account);
@@ -24,7 +25,7 @@ async function readIndex(account: string): Promise<string[]> {
     const raw = await AsyncStorage.getItem(registry(account));
     const ids = raw === null ? [] : JSON.parse(raw);
     if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string'))
-        throw new Error('Anahtar kaydı okunamadı');
+        throw new Error(msg('Anahtar kaydı okunamadı'));
     return ids.map(safe);
 }
 async function writeIndex(account: string, ids: string[]) {
@@ -74,7 +75,7 @@ export function readDeviceKey(account: string, id: string) {
 const avatarFolder = (account: string) => FileSystem.documentDirectory + 'apex-avatar-' + safe(account) + '/';
 export function saveAvatar(account: string, uri: string) {
     return edit(async () => {
-        if (!FileSystem.documentDirectory) throw new Error('Fotoğraf alanı kullanılamıyor');
+        if (!FileSystem.documentDirectory) throw new Error(msg('Fotoğraf alanı kullanılamıyor'));
         const folder = avatarFolder(account);
         await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
         const to = folder + Date.now() + '.jpg';

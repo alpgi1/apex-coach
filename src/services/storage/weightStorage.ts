@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { captureConflict, enqueue, mapping, remember, versionString, isOlder } from './outbox';
 import * as Crypto from 'expo-crypto';
 import { WeightLog } from '../../types/weight.types';
@@ -26,7 +27,7 @@ const rowToLog = (row: WeightLogRow): WeightLog => ({
 
 /** Upsert a weight entry for the given date (defaults to today). */
 export const logWeight = async (weightKg: number, date?: string, notes?: string): Promise<WeightLog> => {
-    if (!Number.isFinite(weightKg) || weightKg < 1 || weightKg > 500) throw Error('Ölçüm geçersiz.');
+    if (!Number.isFinite(weightKg) || weightKg < 1 || weightKg > 500) throw Error(msg('Ölçüm geçersiz.'));
     const now = new Date().toISOString();
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
     const entry: WeightLog = {

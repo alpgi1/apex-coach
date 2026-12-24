@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { apiRequest } from './client';
 import db from '../storage/database';
 import { canonicalId, DEFAULT_EXERCISES, ExerciseSeed, oldIds } from '../storage/defaultExercises';
@@ -121,7 +122,7 @@ export async function syncExercisesFromBackend() {
 type Feedback = { id: string; reason: 'guide' | 'measurement' | 'media' | 'missing'; version: number };
 export function flagContent(id: string, reason: Feedback['reason']) {
     if (!db.getFirstSync('SELECT 1 FROM exercises WHERE id=? AND isCustom=0', id))
-        throw Error('Katalog kaydı gerekli.');
+        throw Error(msg('Katalog kaydı gerekli.'));
     db.withTransactionSync(() => {
         db.runSync('INSERT OR REPLACE INTO app_meta VALUES(?,?)', flagKey(id), reason);
         enqueue('exercise', 'update', 'feedback-' + id, { id, reason, version: contentVersion });
@@ -171,6 +172,6 @@ export async function putCustomExercise(
         measurement,
         loadPattern,
     });
-    if (result?.data?.id !== body.id) throw Error('Hareket kimliği doğrulanamadı.');
+    if (result?.data?.id !== body.id) throw Error(msg('Hareket kimliği doğrulanamadı.'));
     return result.data;
 }

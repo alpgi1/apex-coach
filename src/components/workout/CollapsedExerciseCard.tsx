@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { Ionicons } from '@expo/vector-icons';
 import { Image, Pressable, Text, View } from 'react-native';
 import { exerciseCover } from '../../constants/photos';
@@ -24,9 +25,9 @@ export default function CollapsedExerciseCard({ log, exerciseName, onExpand }: P
             <View className="flex-1">
                 <Text className="font-outfit-semibold text-base text-ink">{exerciseName}</Text>
                 <Text className="font-outfit text-sm text-muted">
-                    {done} / {log.sets.length} set
-                    {log.target && ' · Plan ' + worked + '/' + log.target.targetSets}
-                    {log.sets.some((s) => s.clockStarted != null) && ' · Sayaç açık'}
+                    {done} / {log.sets.length} {msg('set')}
+                    {log.target && ' ' + msg('· Plan') + ' ' + worked + '/' + log.target.targetSets}
+                    {log.sets.some((s) => s.clockStarted != null) && ' ' + msg('· Sayaç açık')}
                 </Text>
             </View>
             {complete && <Ionicons name="checkmark-circle" size={22} color={Colors.positive} />}

@@ -1,3 +1,4 @@
+import { countLabel, msg, locale } from '../../i18n/language';
 import type { ExerciseMetadata } from '../../types/exercise.types';
 import type { WorkoutSession } from '../../types/workout.types';
 import { recentAdvice } from '../../utils/progressionLogic';
@@ -57,7 +58,7 @@ export function computeInsights(
             type: 'performance',
             severity: 'info',
             icon: 'barbell',
-            title: metadata.name + ' · ' + advice.sources.length + ' seans',
+            title: metadata.name + ' · ' + countLabel(advice.sources.length, 'seans'),
             message: advice.rationale,
         });
         break;
@@ -73,15 +74,15 @@ export function computeInsights(
     const volume = (rows: WorkoutSession[]) => rows.reduce((sum, s) => sum + s.volumeKg, 0);
     if (days(current) >= 2 && days(prior) >= 2 && volume(current) > 0 && volume(prior) > 0) {
         const format = (v: number) =>
-            Math.round(unit === 'KG' ? v : v / 0.45359237).toLocaleString('tr-TR') +
+            Math.round(unit === 'KG' ? v : v / 0.45359237).toLocaleString(locale()) +
             (unit === 'KG' ? ' kg' : ' lb');
         results.push({
             id: 'week-' + midnight(0),
             type: 'volume_spike',
             severity: 'info',
             icon: 'bar-chart',
-            title: 'Dış yük hacmi',
-            message: `Son 7 tam gün · ${current.length} seans, ${format(volume(current))}. Önceki 7 gün · ${prior.length} seans, ${format(volume(prior))}.`,
+            title: msg('Dış yük hacmi'),
+            message: msg('Son 7 tam gün · $0 seans, $1. Önceki 7 gün · $2 seans, $3.', current.length, format(volume(current)), prior.length, format(volume(prior))),
         });
     }
     results.push({
@@ -89,8 +90,8 @@ export function computeInsights(
         type: 'consistency',
         severity: 'info',
         icon: 'calendar',
-        title: 'Son 35 gün',
-        message: `${days(eligible)} farklı günde ${eligible.length} seans kaydettin. Yalnızca tamamlanmış çalışma seti olan seanslar sayıldı.`,
+        title: msg('Son 35 gün'),
+        message: msg('$0 farklı günde $1 seans kaydettin. Yalnızca tamamlanmış çalışma seti olan seanslar sayıldı.', days(eligible), eligible.length),
     });
     return results;
 }

@@ -1,3 +1,5 @@
+import { countLabel, msg } from '../../src/i18n/language';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import {
     targetSummary,
     activityMetrics,
@@ -30,24 +32,24 @@ import { formatDate, formatDuration, formatVolume, getRpeTextClass } from '../..
 
 /* ──────────────────────── stat cards ─────────────────────────── */
 
-const STAT_CARDS = [
-    {
-        icon: 'bar-chart-outline' as const,
-        title: 'Hacim değişimi',
-        desc: 'Son 8 haftanın antrenman hacmi',
-        route: '/analyse/volume',
-    },
-    {
-        icon: 'radio-button-on-outline' as const,
-        title: 'Kas dağılımı',
-        desc: 'Kas gruplarına göre hacim',
-        route: '/analyse/muscle-split',
-    },
-];
-
 /* ──────────────────────── main screen ────────────────────────── */
 
 export default function AnalyseScreen() {
+    useLanguage();
+    const STAT_CARDS = [
+        {
+            icon: 'bar-chart-outline' as const,
+            title: msg('Hacim değişimi'),
+            desc: msg('Son 8 haftanın antrenman hacmi'),
+            route: '/analyse/volume',
+        },
+        {
+            icon: 'radio-button-on-outline' as const,
+            title: msg('Kas dağılımı'),
+            desc: msg('Kas gruplarına göre hacim'),
+            route: '/analyse/muscle-split',
+        },
+    ];
     const unit = useUserStore((s) => s.weightUnit);
     const router = useRouter();
     const historyRevision = useWorkoutStore((state) => state.historyRevision);
@@ -97,10 +99,10 @@ export default function AnalyseScreen() {
     };
 
     const handleDelete = (session: WorkoutSession) => {
-        Alert.alert('Antrenmanı sil', `“${session.name}” silinsin mi? Bu işlem geri alınamaz.`, [
-            { text: 'Vazgeç', style: 'cancel' },
+        Alert.alert(msg('Antrenmanı sil'), msg('“$0” silinsin mi? Bu işlem geri alınamaz.', session.name), [
+            { text: msg('Vazgeç'), style: 'cancel' },
             {
-                text: 'Sil',
+                text: msg('Sil'),
                 style: 'destructive',
                 onPress: async () => {
                     await deleteWorkoutSession(session.id);
@@ -153,9 +155,9 @@ export default function AnalyseScreen() {
     if (loadError)
         return (
             <SafeAreaView className="flex-1 bg-canvas items-center justify-center">
-                <Text className="text-ink">Geçmiş okunamadı.</Text>
+                <Text className="text-ink">{msg('Geçmiş okunamadı.')}</Text>
                 <Pressable accessibilityRole="button" className="p-4" onPress={() => setRetry((x) => x + 1)}>
-                    <Text className="text-brand">Tekrar dene</Text>
+                    <Text className="text-brand">{msg('Tekrar dene')}</Text>
                 </Pressable>
             </SafeAreaView>
         );
@@ -168,9 +170,9 @@ export default function AnalyseScreen() {
                     style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24 }}
                 >
                     <Ionicons name="analytics-outline" size={64} color={Colors.muted} />
-                    <Text className="text-ink text-xl font-outfit-bold mt-4 text-center">Henüz kayıt yok</Text>
+                    <Text className="text-ink text-xl font-outfit-bold mt-4 text-center">{msg('Henüz kayıt yok')}</Text>
                     <Text className="text-muted text-sm mt-2 text-center">
-                        İlk antrenmanını bitirdiğinde gelişimini burada görebilirsin.
+                        {msg('İlk antrenmanını bitirdiğinde gelişimini burada görebilirsin.')}
                     </Text>
                 </SafeAreaView>
             </View>
@@ -189,17 +191,17 @@ export default function AnalyseScreen() {
                 >
                     {/* ── HEADER ──────────────────────────────── */}
                     <View className="px-5 pt-3 pb-4">
-                        <Text className="text-ink text-2xl font-outfit-bold">Gelişim</Text>
+                        <Text className="text-ink text-2xl font-outfit-bold">{msg('Gelişim')}</Text>
                     </View>
 
                     {/* ── BODY HEAT MAP ───────────────────────── */}
                     <View className="px-4 mb-2">
                         <View className="flex-row items-center justify-between mb-2 px-1">
                             <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider">
-                                Son 7 gün
+                                {msg('Son 7 gün')}
                             </Text>
                             {heatmap.length === 0 && (
-                                <Text className="text-muted text-xs italic">Bölgesel set kaydı yok</Text>
+                                <Text className="text-muted text-xs italic">{msg('Bölgesel set kaydı yok')}</Text>
                             )}
                         </View>
                         <View className="flex-row justify-center">
@@ -223,12 +225,12 @@ export default function AnalyseScreen() {
                     </View>
 
                     <Text className="text-muted text-xs text-center mb-4">
-                        Son 7 gün · 1–3, 4–7 ve 8+ bölgesel çalışma seti
+                        {msg('Son 7 gün · 1–3, 4–7 ve 8+ bölgesel çalışma seti')}
                     </Text>
                     {/* ── STATISTICS CARDS ────────────────────── */}
                     <View className="px-4 mb-4">
                         <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-2 px-1">
-                            İstatistikler
+                            {msg('İstatistikler')}
                         </Text>
                         {STAT_CARDS.map((card) => (
                             <Pressable
@@ -260,16 +262,16 @@ export default function AnalyseScreen() {
 
                     {/* ── HISTORY HEADER ──────────────────────── */}
                     <View className="px-5 mb-3">
-                        <Text className="text-ink text-base font-outfit-semibold">Antrenman geçmişi</Text>
+                        <Text className="text-ink text-base font-outfit-semibold">{msg('Antrenman geçmişi')}</Text>
                         <Pressable
                             accessibilityRole="link"
                             onPress={() => router.push('/analyse/dumbbell')}
                             style={{ minHeight: 48, justifyContent: 'center' }}
                         >
-                            <Text className="text-brand text-sm">Eski dambıl kayıtlarını incele →</Text>
+                            <Text className="text-brand text-sm">{msg('Eski dambıl kayıtlarını incele →')}</Text>
                         </Pressable>
                         {progressLabel(week) ? (
-                            <Text className="text-muted text-sm mt-2">Son 7 gün · {progressLabel(week)}</Text>
+                            <Text className="text-muted text-sm mt-2">{msg('Son 7 gün ·')} {progressLabel(week)}</Text>
                         ) : null}
                     </View>
 
@@ -296,7 +298,7 @@ export default function AnalyseScreen() {
                                                 </Text>
                                                 <View className="bg-tint rounded-full px-2.5 py-0.5">
                                                     <Text className="text-brand text-xs font-outfit-semibold">
-                                                        {session.logs.length} hareket
+                                                        {countLabel(session.logs.length, 'hareket')}
                                                     </Text>
                                                 </View>
                                             </View>
@@ -373,7 +375,7 @@ export default function AnalyseScreen() {
                                                                     SET
                                                                 </Text>
                                                                 <Text className="text-muted text-xs font-outfit-semibold flex-1 text-center">
-                                                                    ÖLÇÜM
+                                                                    {msg('ÖLÇÜM')}
                                                                 </Text>
                                                                 <Text className="text-muted text-xs font-outfit-semibold w-12 text-center">
                                                                     RPE
@@ -413,7 +415,7 @@ export default function AnalyseScreen() {
                                                         className="flex-1 border border-brand rounded-full py-2.5 items-center flex-row justify-center active:opacity-70"
                                                     >
                                                         <Text className="text-brand font-outfit-bold text-sm mr-2">
-                                                            Ayrıntılar
+                                                            {msg('Ayrıntılar')}
                                                         </Text>
                                                         <Ionicons
                                                             name="arrow-forward"
@@ -452,7 +454,7 @@ export default function AnalyseScreen() {
                                 className="mb-3 py-3 items-center flex-row justify-center gap-2 active:opacity-70"
                             >
                                 <Text className="text-brand font-outfit-semibold text-sm">
-                                    Daha eski kayıtları göster
+                                    {msg('Daha eski kayıtları göster')}
                                 </Text>
                                 <Ionicons name="chevron-down" size={14} color={Colors.brand} />
                             </Pressable>
@@ -462,7 +464,7 @@ export default function AnalyseScreen() {
                                 onPress={() => setVisibleCount(INITIAL_HISTORY_COUNT)}
                                 className="mb-3 py-3 items-center flex-row justify-center gap-2 active:opacity-70"
                             >
-                                <Text className="text-muted font-outfit-semibold text-sm">Daha az göster</Text>
+                                <Text className="text-muted font-outfit-semibold text-sm">{msg('Daha az göster')}</Text>
                                 <Ionicons name="chevron-up" size={14} color={Colors.muted} />
                             </Pressable>
                         )}

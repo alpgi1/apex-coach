@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { useAuthStore } from '../../store/authStore';
 
 const BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL;
@@ -17,7 +18,7 @@ export async function apiRequest<T>(
     options?: { expectReceipt?: boolean; requestId?: string },
 ): Promise<T> {
     const session = useAuthStore.getState().session;
-    if (!session || !BASE_URL) throw new Error('Sunucuya bağlanılamadı');
+    if (!session || !BASE_URL) throw new Error(msg('Sunucuya bağlanılamadı'));
     const account = session.user.id;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30000);
@@ -34,7 +35,7 @@ export async function apiRequest<T>(
             body: body === undefined ? undefined : JSON.stringify(body),
         });
         if (controller.signal.aborted || account !== useAuthStore.getState().session?.user.id)
-            throw new Error('Oturum değişti');
+            throw new Error(msg('Oturum değişti'));
         if (!res.ok) {
             if (res.status === 423 && res.headers?.get('X-Apex-Account') === 'closed')
                 useAuthStore.getState().lockAccount(account, 'PENDING');
@@ -43,8 +44,8 @@ export async function apiRequest<T>(
         if (options?.expectReceipt && res.status !== 204 && res.status !== 202) throw new HttpError(res.status);
         const data = res.status === 204 ? '' : await res.text();
         if (controller.signal.aborted || account !== useAuthStore.getState().session?.user.id)
-            throw new Error('Oturum değişti');
-        if (options?.expectReceipt && res.status === 202 && !data) throw new Error('Silme doğrulanamadı');
+            throw new Error(msg('Oturum değişti'));
+        if (options?.expectReceipt && res.status === 202 && !data) throw new Error(msg('Silme doğrulanamadı'));
         return data ? JSON.parse(data) : (undefined as T);
     } finally {
         clearTimeout(timeout);

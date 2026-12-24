@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -60,9 +61,9 @@ export default function DraggableExerciseList({
     const handleRemoveLog = (log: ExerciseLog) => {
         const hasCompletedSets = log.sets.some((s) => s.isCompleted || s.clockStarted != null || s.entry);
         if (hasCompletedSets) {
-            Alert.alert('Hareket kaldırılsın mı?', 'Bu harekete ait tüm girişler silinecek.', [
-                { text: 'Vazgeç', style: 'cancel' },
-                { text: 'Kaldır', style: 'destructive', onPress: () => onRemoveLog(log.id) },
+            Alert.alert(msg('Hareket kaldırılsın mı?'), msg('Bu harekete ait tüm girişler silinecek.'), [
+                { text: msg('Vazgeç'), style: 'cancel' },
+                { text: msg('Kaldır'), style: 'destructive', onPress: () => onRemoveLog(log.id) },
             ]);
         } else {
             onRemoveLog(log.id);
@@ -118,7 +119,7 @@ export default function DraggableExerciseList({
                                 <View style={{ flex: 1 }}>
                                     <CollapsedExerciseCard
                                         log={log}
-                                        exerciseName={exerciseMap[log.exerciseId]?.name ?? 'Hareket'}
+                                        exerciseName={exerciseMap[log.exerciseId]?.name ?? msg('Hareket')}
                                         onExpand={() => onExpand(log.id)}
                                     />
                                 </View>
@@ -130,8 +131,8 @@ export default function DraggableExerciseList({
                                         <Pressable
                                             accessibilityRole="button"
                                             accessibilityLabel={
-                                                (exerciseMap[log.exerciseId]?.name ?? 'Hareket') +
-                                                ' yukarı taşı'
+                                                (exerciseMap[log.exerciseId]?.name ?? msg('Hareket')) +
+                                                ' ' + msg('yukarı taşı')
                                             }
                                             onPress={() => handleMoveUp(index)}
                                             disabled={isFirst}
@@ -155,7 +156,7 @@ export default function DraggableExerciseList({
                                         <Pressable
                                             accessibilityRole="button"
                                             accessibilityLabel={
-                                                (exerciseMap[log.exerciseId]?.name ?? 'Hareket') + ' aşağı taşı'
+                                                (exerciseMap[log.exerciseId]?.name ?? msg('Hareket')) + ' ' + msg('aşağı taşı')
                                             }
                                             onPress={() => handleMoveDown(index)}
                                             disabled={isLast}

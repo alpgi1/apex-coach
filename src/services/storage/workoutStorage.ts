@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import type { ExerciseLog, WorkoutSession, WorkoutSet } from '../../types/workout.types';
 import type { WorkoutResponse } from '../api/workoutApi';
 import db from './database';
@@ -54,7 +55,7 @@ function insertSession(s: WorkoutSession) {
 
 export async function saveWorkoutSession(s: WorkoutSession) {
     if (!s.logs.length || !s.logs.every((log) => log.sets.length && log.sets.every((set) => set.isCompleted)))
-        throw new Error('Onaylanmamış set');
+        throw new Error(msg('Onaylanmamış set'));
     db.withTransactionSync(() => {
         insertSession(s);
         enqueue('workout', 'create', s.id, s);

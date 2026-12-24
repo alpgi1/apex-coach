@@ -1,3 +1,4 @@
+import { countLabel, msg } from '../src/i18n/language';
 import CatalogEmpty from '../src/components/workout/CatalogEmpty';
 import CustomExerciseEditor from '../src/components/workout/CustomExerciseEditor';
 import ExerciseThumbnail, { exerciseLabel, subtitle } from '../src/components/workout/ExerciseThumbnail';
@@ -76,14 +77,14 @@ export default function ExercisesScreen() {
                     </Text>
                     {subtitle(item) && <Text className="text-brand text-sm mb-1">{subtitle(item)}</Text>}
                     <Text style={styles.rowMuscle} numberOfLines={1}>
-                        {item.archived ? (item.isCustom ? 'Arşiv · ' : 'Kaldırıldı · ') : ''}
+                        {item.archived ? (item.isCustom ? msg('Arşiv ·') + ' ' : msg('Kaldırıldı ·') + ' ') : ''}
                         {exerciseLabel(item.primaryMuscleGroup)} · {exerciseLabel(item.equipment)}
                     </Text>
                 </View>
             </Pressable>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={item.name + (item.favorite ? ' favorilerden çıkar' : ' favorilere ekle')}
+                accessibilityLabel={item.name + (item.favorite ? ' ' + msg('favorilerden çıkar') : ' ' + msg('favorilere ekle'))}
                 onPress={(e) => {
                     e.stopPropagation();
                     void star(item.id);
@@ -121,7 +122,7 @@ export default function ExercisesScreen() {
                 {/* ── HEADER ──────────────────────────────────── */}
                 <View style={styles.header}>
                     <Pressable
-                        accessibilityLabel="Geri"
+                        accessibilityLabel={msg('Geri')}
                         accessibilityRole="button"
                         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
                         style={styles.headerBtn}
@@ -129,10 +130,10 @@ export default function ExercisesScreen() {
                         <Ionicons name="arrow-back" size={22} color={Colors.ink} />
                     </Pressable>
                     <Text style={[styles.headerTitle, { flex: 1, textAlign: 'center' }]}>
-                        Hareket kütüphanesi
+                        {msg('Hareket kütüphanesi')}
                     </Text>
                     <Pressable
-                        accessibilityLabel="Kişisel hareket oluştur"
+                        accessibilityLabel={msg('Kişisel hareket oluştur')}
                         accessibilityRole="button"
                         onPress={() => setCreating(true)}
                         className="w-12 h-12 items-center justify-center bg-brand rounded-full"
@@ -147,8 +148,8 @@ export default function ExercisesScreen() {
                         <Ionicons name="search" size={18} color={Colors.muted} style={{ marginRight: 8 }} />
                         <TextInput
                             style={styles.searchInput}
-                            accessibilityLabel="Hareket ara"
-                            placeholder="Hareket ara"
+                            accessibilityLabel={msg('Hareket ara')}
+                            placeholder={msg('Hareket ara')}
                             placeholderTextColor={Colors.muted}
                             value={query}
                             onChangeText={handleSearch}
@@ -158,7 +159,7 @@ export default function ExercisesScreen() {
                         {query.length > 0 && (
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel="Aramayı temizle"
+                                accessibilityLabel={msg('Aramayı temizle')}
                                 hitSlop={12}
                                 onPress={() => handleSearch('')}
                             >
@@ -197,7 +198,7 @@ export default function ExercisesScreen() {
                                         fontFamily: 'Outfit_600SemiBold',
                                     }}
                                 >
-                                    {f}
+                                    {msg(f)}
                                 </Text>
                             </Pressable>
                         ))}
@@ -230,18 +231,18 @@ export default function ExercisesScreen() {
                 </View>
 
                 {/* ── COUNT ───────────────────────────────────── */}
-                {!isLoading && <Text style={styles.countText}>{exercises.length} hareket</Text>}
+                {!isLoading && <Text style={styles.countText}>{countLabel(exercises.length, 'hareket')}</Text>}
 
                 {/* ── LIST ────────────────────────────────────── */}
                 {isLoading ? (
                     <View style={styles.center}>
                         <ActivityIndicator size="large" color={Colors.brand} />
-                        <Text style={styles.loadingText}>Hareketler yükleniyor…</Text>
+                        <Text style={styles.loadingText}>{msg('Hareketler yükleniyor…')}</Text>
                     </View>
                 ) : failed ? (
                     <Pressable accessibilityRole="button" onPress={retry} className="items-center py-12">
-                        <Text className="text-ink">Katalog okunamadı.</Text>
-                        <Text className="text-brand font-outfit-semibold p-4">Tekrar dene</Text>
+                        <Text className="text-ink">{msg('Katalog okunamadı.')}</Text>
+                        <Text className="text-brand font-outfit-semibold p-4">{msg('Tekrar dene')}</Text>
                     </Pressable>
                 ) : exercises.length === 0 ? (
                     <CatalogEmpty

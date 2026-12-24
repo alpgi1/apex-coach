@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import db from '../storage/database';
@@ -50,20 +51,20 @@ async function clearSchedule() {
         ),
     );
     if (result.some((r) => r.status === 'rejected'))
-        throw Error('Eski bildirimler kaldırılamadı. Tekrar dene.');
+        throw Error(msg('Eski bildirimler kaldırılamadı. Tekrar dene.'));
 }
 export const cancelReminders = () => serialized(clearSchedule);
 function replace(value: Reminder | null, restore = false) {
     const handle = db;
     return serialized(async () => {
         if (handle !== db) return;
-        if (Platform.OS === 'web') throw Error('Hatırlatıcılar mobil uygulamada kullanılabilir.');
+        if (Platform.OS === 'web') throw Error(msg('Hatırlatıcılar mobil uygulamada kullanılabilir.'));
         const next = reminderPlan(value);
-        if (value && !next) throw Error('En az bir gün ve sessiz saatlerin dışında bir zaman seç.');
+        if (value && !next) throw Error(msg('En az bir gün ve sessiz saatlerin dışında bir zaman seç.'));
         if (next) {
             if (Platform.OS === 'android')
                 await Notifications.setNotificationChannelAsync('training', {
-                    name: 'Antrenman hatırlatıcıları',
+                    name: msg('Antrenman hatırlatıcıları'),
                     importance: Notifications.AndroidImportance.DEFAULT,
                 });
             if (handle !== db) return;
@@ -83,7 +84,7 @@ function replace(value: Reminder | null, restore = false) {
                     if (handle === db) handle.runSync("DELETE FROM app_meta WHERE key='reminder'");
                     return;
                 }
-                throw Error('Bildirim izni kapalı. Cihaz ayarlarından izin verebilirsin.');
+                throw Error(msg('Bildirim izni kapalı. Cihaz ayarlarından izin verebilirsin.'));
             }
         }
         await clearSchedule();
@@ -94,7 +95,7 @@ function replace(value: Reminder | null, restore = false) {
             for (const day of next.days) {
                 await Notifications.scheduleNotificationAsync({
                     identifier: id + '-' + day,
-                    content: { title: 'Apex Coach', body: 'Planına göz atmak ister misin?' },
+                    content: { title: 'Apex Coach', body: msg('Planına göz atmak ister misin?') },
                     trigger: {
                         type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
                         weekday: day,
@@ -111,7 +112,7 @@ function replace(value: Reminder | null, restore = false) {
             handle.runSync("INSERT OR REPLACE INTO app_meta VALUES ('reminder',?)", JSON.stringify(next));
         } catch {
             await clearSchedule();
-            throw Error('Bildirimler planlanamadı. Hatırlatıcı kapatıldı. Tekrar dene.');
+            throw Error(msg('Bildirimler planlanamadı. Hatırlatıcı kapatıldı. Tekrar dene.'));
         }
     });
 }

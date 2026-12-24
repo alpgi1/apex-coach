@@ -17,6 +17,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.alpgiraycelik.apexcoach",
       "infoPlist": {
+        "CFBundleLocalizations": ["en", "tr"],
         "ITSAppUsesNonExemptEncryption": false
       },
       "buildNumber": "8"

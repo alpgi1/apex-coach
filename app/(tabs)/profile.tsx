@@ -1,3 +1,6 @@
+import { countLabel, msg, locale } from '../../src/i18n/language';
+import LanguagePicker from '../../src/components/LanguagePicker';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import Constants from 'expo-constants';
 import { listApiKeys } from '../../src/services/api/apiKeyApi';
 import { saveAvatar, purgeDeviceData, reconcileDeviceKeys } from '../../src/services/storage/deviceVault';
@@ -44,6 +47,7 @@ import { WeightLog } from '../../src/types/weight.types';
 import WeightLineChart from '../../src/components/charts/WeightLineChart';
 
 export default function ProfileScreen() {
+    useLanguage();
     const {
         name,
         weightUnit,
@@ -126,17 +130,17 @@ export default function ProfileScreen() {
     );
 
     const handleLogWeight = async () => {
-        if (!/^\d+([.,]\d{1,3})?$/.test(draftWeight.trim())) return Alert.alert('Ölçümü kontrol et.');
+        if (!/^\d+([.,]\d{1,3})?$/.test(draftWeight.trim())) return Alert.alert(msg('Ölçümü kontrol et.'));
         const kg = Number(
             (Number(draftWeight.replace(',', '.')) * (weightUnit === 'KG' ? 1 : 0.45359237)).toFixed(2),
         );
-        if (isNaN(kg) || kg <= 0 || kg > 500) return Alert.alert('Ölçümü kontrol et.');
+        if (isNaN(kg) || kg <= 0 || kg > 500) return Alert.alert(msg('Ölçümü kontrol et.'));
         try {
             await logWeight(kg);
             if (!current()) return;
             dirtyWeight.current = false;
         } catch {
-            Alert.alert('Ölçüm kaydedilemedi.');
+            Alert.alert(msg('Ölçüm kaydedilemedi.'));
             return;
         }
         const updated = await getWeightHistoryDays(90).catch(() => []);
@@ -156,10 +160,10 @@ export default function ProfileScreen() {
     };
 
     const handleDeleteTemplate = ({ id, updatedAt }: WorkoutTemplate) => {
-        Alert.alert('Planı sil', 'Bu plan silinsin mi?', [
-            { text: 'Vazgeç', style: 'cancel' },
+        Alert.alert(msg('Planı sil'), msg('Bu plan silinsin mi?'), [
+            { text: msg('Vazgeç'), style: 'cancel' },
             {
-                text: 'Sil',
+                text: msg('Sil'),
                 style: 'destructive',
                 onPress: async () => {
                     try {
@@ -167,12 +171,12 @@ export default function ProfileScreen() {
                         await deleteTemplateLocal(id, updatedAt);
                     } catch (error) {
                         if (!current()) return;
-                        if (error instanceof Error && error.message.includes('Plan değişti')) {
-                            Alert.alert('Plan değişti', 'Son sürümü kontrol edip tekrar dene.');
+                        if (error instanceof Error && error.message.includes(msg('Plan değişti'))) {
+                            Alert.alert(msg('Plan değişti'), msg('Son sürümü kontrol edip tekrar dene.'));
                             getAllTemplates()
                                 .then(setTemplates)
                                 .catch(() => {});
-                        } else Alert.alert('Plan silinemedi.');
+                        } else Alert.alert(msg('Plan silinemedi.'));
                         return;
                     }
                     setTemplates((prev) => prev.filter((t) => t.id !== id));
@@ -185,7 +189,7 @@ export default function ProfileScreen() {
         if (!account || changing.current) return;
         try {
             const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (!permission.granted) return Alert.alert('Fotoğraf seçmek için galeri izni gerekiyor.');
+            if (!permission.granted) return Alert.alert(msg('Fotoğraf seçmek için galeri izni gerekiyor.'));
             if (!current()) return;
             const result = await ImagePicker.launchImageLibraryAsync({
                 mediaTypes: ['images'],
@@ -197,7 +201,7 @@ export default function ProfileScreen() {
             const uri = await saveAvatar(account, result.assets[0].uri);
             if (current() && !changing.current) setProfilePhoto(uri);
         } catch {
-            Alert.alert('Fotoğraf kaydedilemedi.');
+            Alert.alert(msg('Fotoğraf kaydedilemedi.'));
         }
     };
 
@@ -210,8 +214,8 @@ export default function ProfileScreen() {
         } catch {
             if (current())
                 Alert.alert(
-                    'İşlem tamamlanamadı',
-                    'Bağlantını ve cihazda boş yer olduğunu kontrol edip tekrar dene.',
+                    msg('İşlem tamamlanamadı'),
+                    msg('Bağlantını ve cihazda boş yer olduğunu kontrol edip tekrar dene.'),
                 );
         } finally {
             changing.current = false;
@@ -221,14 +225,14 @@ export default function ProfileScreen() {
 
     const handleSignOut = () => {
         Alert.alert(
-            'Çıkış yap',
+            msg('Çıkış yap'),
             sync.pending
-                ? `${sync.pending} işlem telefonda bekliyor. Aynı hesapla giriş yaptığında devam edecek.`
-                : 'Bu cihazdan çıkış yapılsın mı?',
+                ? msg('$0 işlem telefonda bekliyor. Aynı hesapla giriş yaptığında devam edecek.', sync.pending)
+                : msg('Bu cihazdan çıkış yapılsın mı?'),
             [
-                { text: 'Vazgeç', style: 'cancel' },
+                { text: msg('Vazgeç'), style: 'cancel' },
                 {
-                    text: 'Çıkış yap',
+                    text: msg('Çıkış yap'),
                     style: 'destructive',
                     onPress: () => destructive(signOut),
                 },
@@ -238,12 +242,12 @@ export default function ProfileScreen() {
 
     const handleClearData = () => {
         Alert.alert(
-            'Yerel kopyayı temizle',
-            'Bu hesap için cihazdaki sohbetler, tercihler, fotoğraf ve anahtar kopyaları silinir. Sunucu kayıtları yeniden indirilebilir. Bağlı uygulamaların yetkisi devam eder.',
+            msg('Yerel kopyayı temizle'),
+            msg('Bu hesap için cihazdaki sohbetler, tercihler, fotoğraf ve anahtar kopyaları silinir. Sunucu kayıtları yeniden indirilebilir. Bağlı uygulamaların yetkisi devam eder.'),
             [
-                { text: 'Vazgeç', style: 'cancel' },
+                { text: msg('Vazgeç'), style: 'cancel' },
                 {
-                    text: 'Yerel kopyayı sil',
+                    text: msg('Yerel kopyayı sil'),
                     style: 'destructive',
                     onPress: () =>
                         destructive(async () => {
@@ -256,7 +260,7 @@ export default function ProfileScreen() {
                                 useWorkoutStore.getState().activeSession;
                             if (blocked())
                                 return Alert.alert(
-                                    'Önce açık seansı bitir, çakışmaları çöz ve bekleyen kayıtları eşitle.',
+                                    msg('Önce açık seansı bitir, çakışmaları çöz ve bekleyen kayıtları eşitle.'),
                                 );
                             // Commit the guarded SQLite clear synchronously, before another sync can start.
                             clearAllData();
@@ -270,12 +274,12 @@ export default function ProfileScreen() {
                                 if (Platform.OS !== 'web')
                                     await Notifications.cancelAllScheduledNotificationsAsync();
                                 await purgeDeviceData(account);
-                                if (current()) Alert.alert('Bu cihazdaki kopya temizlendi.');
+                                if (current()) Alert.alert(msg('Bu cihazdaki kopya temizlendi.'));
                             } catch {
                                 if (current())
                                     Alert.alert(
-                                        'Cihaz temizliği eksik kaldı',
-                                        'Bazı anahtarlar, bildirimler veya fotoğraflar kalmış olabilir. Yeniden temizlemeyi dene.',
+                                        msg('Cihaz temizliği eksik kaldı'),
+                                        msg('Bazı anahtarlar, bildirimler veya fotoğraflar kalmış olabilir. Yeniden temizlemeyi dene.'),
                                     );
                             }
                         }),
@@ -286,21 +290,21 @@ export default function ProfileScreen() {
 
     const handleDeleteAccount = () => {
         Alert.alert(
-            'Hesabı sil',
-            'Hesabın ve sunucu kayıtların kalıcı olarak silinecek. Bu işlem geri alınamaz.',
+            msg('Hesabı sil'),
+            msg('Hesabın ve sunucu kayıtların kalıcı olarak silinecek. Bu işlem geri alınamaz.'),
             [
-                { text: 'Vazgeç', style: 'cancel' },
+                { text: msg('Vazgeç'), style: 'cancel' },
                 {
-                    text: 'Hesabı sil',
+                    text: msg('Hesabı sil'),
                     style: 'destructive',
                     onPress: () => {
                         Alert.alert(
-                            'Kalıcı olarak silinsin mi?',
-                            'Tüm antrenmanlar, planlar ve ilerleme kayıtları silinecek.',
+                            msg('Kalıcı olarak silinsin mi?'),
+                            msg('Tüm antrenmanlar, planlar ve ilerleme kayıtları silinecek.'),
                             [
-                                { text: 'Vazgeç', style: 'cancel' },
+                                { text: msg('Vazgeç'), style: 'cancel' },
                                 {
-                                    text: 'Evet, hesabı ve kayıtları sil',
+                                    text: msg('Evet, hesabı ve kayıtları sil'),
                                     style: 'destructive',
                                     onPress: () =>
                                         destructive(async () => {
@@ -330,8 +334,8 @@ export default function ProfileScreen() {
                                                 }
                                                 if (current())
                                                     Alert.alert(
-                                                        'Silme doğrulanamadı',
-                                                        'Yerel kayıtların korunuyor. Bağlantını kontrol edip yeniden dene.',
+                                                        msg('Silme doğrulanamadı'),
+                                                        msg('Yerel kayıtların korunuyor. Bağlantını kontrol edip yeniden dene.'),
                                                     );
                                             }
                                         }),
@@ -373,7 +377,7 @@ export default function ProfileScreen() {
                                     onChangeText={setDraftName}
                                     onSubmitEditing={handleConfirmName}
                                     returnKeyType="done"
-                                    placeholder="Adın"
+                                    placeholder={msg('Adın')}
                                     placeholderTextColor={Colors.muted}
                                     style={styles.nameInput}
                                     autoFocus
@@ -387,7 +391,7 @@ export default function ProfileScreen() {
                             </View>
                         ) : (
                             <Pressable onPress={handleStartEdit} style={styles.nameRow}>
-                                <Text style={styles.nameText}>{name || 'Lifter'}</Text>
+                                <Text style={styles.nameText}>{name || msg('Sporcu')}</Text>
                                 <Ionicons
                                     name="pencil"
                                     size={14}
@@ -396,30 +400,31 @@ export default function ProfileScreen() {
                                 />
                             </Pressable>
                         )}
-                        <Text style={styles.nameSub}>Düzenlemek için adına dokun</Text>
+                        <Text style={styles.nameSub}>{msg('Düzenlemek için adına dokun')}</Text>
                     </View>
 
                     <Pressable style={[styles.card, { marginBottom: 16 }]} onPress={syncNow}>
                         <Text style={styles.rowLabel}>
-                            {sync.busy ? 'Eşitleniyor…' : sync.failed ? 'Tekrar eşitle' : 'Şimdi eşitle'} ·{' '}
-                            {sync.pending} bekleyen
+                            {sync.busy ? msg('Eşitleniyor…') : sync.failed ? msg('Tekrar eşitle') : msg('Şimdi eşitle')} ·{' '}
+                            {sync.pending} {msg('bekleyen')}
                         </Text>
                         <Text style={styles.rowMuted}>
-                            Son güncelleme{' '}
-                            {sync.last ? new Date(sync.last).toLocaleString('tr-TR') : 'henüz yok'}
+                            {msg('Son güncelleme')}{' '}
+                            {sync.last ? new Date(sync.last).toLocaleString(locale()) : msg('henüz yok')}
                         </Text>
                     </Pressable>
                     <SyncIssues />
                     {/* ── PREFERENCES ───────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <Text style={styles.sectionLabel} className="mb-3">
-                            Tercihler
+                            {msg('Tercihler')}
                         </Text>
+                        <LanguagePicker />
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="barbell-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Ağırlık birimi</Text>
+                                <Text style={styles.rowLabel}>{msg('Ağırlık birimi')}</Text>
                             </View>
                             <View className="flex-row gap-2">
                                 {(['KG', 'LBS'] as const).map((unit) => (
@@ -449,7 +454,7 @@ export default function ProfileScreen() {
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="flame-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Hedef RIR</Text>
+                                <Text style={styles.rowLabel}>{msg('Hedef RIR')}</Text>
                             </View>
                             <View className="flex-row items-center gap-3">
                                 <Pressable
@@ -471,7 +476,7 @@ export default function ProfileScreen() {
                         <View style={styles.divider} className="py-3">
                             <View className="flex-row items-center gap-3 mb-2.5">
                                 <Ionicons name="timer-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Dinlenme</Text>
+                                <Text style={styles.rowLabel}>{msg('Dinlenme')}</Text>
                             </View>
                             <View className="flex-row gap-2">
                                 {([60, 90, 120, 180] as const).map((sec) => (
@@ -502,7 +507,7 @@ export default function ProfileScreen() {
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="play-circle-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Sayacı otomatik başlat</Text>
+                                <Text style={styles.rowLabel}>{msg('Sayacı otomatik başlat')}</Text>
                             </View>
                             <Switch
                                 value={autoStartRestTimer}
@@ -519,7 +524,7 @@ export default function ProfileScreen() {
                     {/* ── YOUR STATS ────────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <Text style={styles.sectionLabel} className="mb-3">
-                            İstatistiklerin
+                            {msg('İstatistiklerin')}
                         </Text>
 
                         <Pressable
@@ -529,7 +534,7 @@ export default function ProfileScreen() {
                         >
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="trophy-outline" size={20} color="#FFD60A" />
-                                <Text style={styles.rowLabel}>Kişisel rekorlar</Text>
+                                <Text style={styles.rowLabel}>{msg('Kişisel rekorlar')}</Text>
                             </View>
                             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                         </Pressable>
@@ -537,7 +542,7 @@ export default function ProfileScreen() {
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="calendar-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Toplam antrenman</Text>
+                                <Text style={styles.rowLabel}>{msg('Toplam antrenman')}</Text>
                             </View>
                             <Text style={styles.rowValue}>{totalWorkouts}</Text>
                         </View>
@@ -545,7 +550,7 @@ export default function ProfileScreen() {
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="star-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Favori hareketler</Text>
+                                <Text style={styles.rowLabel}>{msg('Favori hareketler')}</Text>
                             </View>
                             <Text style={styles.rowMuted}>{favorites}</Text>
                         </View>
@@ -554,11 +559,11 @@ export default function ProfileScreen() {
                     {/* ── ACHIEVEMENTS ──────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <Text style={styles.sectionLabel} className="mb-1">
-                            Başarılar
+                            {msg('Başarılar')}
                         </Text>
                         {streak && (
                             <Text style={[styles.rowMuted, { fontSize: 12, marginBottom: 12 }]}>
-                                Güncel {streak.currentStreak} hafta · En iyi {streak.longestStreak} hafta
+                                {msg('Güncel')} {countLabel(streak.currentStreak, 'hafta')} · {msg('En iyi')} {countLabel(streak.longestStreak, 'hafta')}
                             </Text>
                         )}
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -591,7 +596,7 @@ export default function ProfileScreen() {
                                             {m.label}
                                         </Text>
                                         <Text style={[styles.badgeWeeks, { color: Colors.muted }]}>
-                                            {m.weeks} hf
+                                            {m.weeks} {msg('hf')}
                                         </Text>
                                     </View>
                                 );
@@ -602,7 +607,7 @@ export default function ProfileScreen() {
                     {/* ── BODY WEIGHT ───────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <Text style={styles.sectionLabel} className="mb-3">
-                            Vücut ağırlığı
+                            {msg('Vücut ağırlığı')}
                         </Text>
 
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
@@ -627,7 +632,7 @@ export default function ProfileScreen() {
                                 style={[styles.pill, styles.pillActive]}
                                 className="active:opacity-70"
                             >
-                                <Text style={[styles.pillText, styles.pillTextActive]}>Kaydet</Text>
+                                <Text style={[styles.pillText, styles.pillTextActive]}>{msg('Kaydet')}</Text>
                             </Pressable>
                         </View>
 
@@ -637,13 +642,13 @@ export default function ProfileScreen() {
                             </View>
                         ) : weightHistory.length === 1 ? (
                             <Text style={styles.rowMuted} className="py-3 text-center text-xs">
-                                Grafik için iki farklı günün kaydı gerekir.
+                                {msg('Grafik için iki farklı günün kaydı gerekir.')}
                             </Text>
                         ) : null}
 
                         {weightHistory.length > 0 && (
                             <View className="flex-row items-center justify-between pt-3">
-                                <Text style={styles.rowMuted}>Son kayıt</Text>
+                                <Text style={styles.rowMuted}>{msg('Son kayıt')}</Text>
                                 <Text style={styles.rowValue}>
                                     {displayLoad(weightHistory[0].weightKg, weightUnit, 2)}{' '}
                                     {weightUnit === 'KG' ? 'kg' : 'lb'}
@@ -655,19 +660,19 @@ export default function ProfileScreen() {
                     {/* ── MY TEMPLATES ──────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <View className="flex-row items-center justify-between mb-3">
-                            <Text style={styles.sectionLabel}>Planlarım</Text>
+                            <Text style={styles.sectionLabel}>{msg('Planlarım')}</Text>
                             <Pressable
                                 onPress={() => router.push('/template/create')}
                                 className="flex-row items-center gap-1 active:opacity-70"
                             >
                                 <Ionicons name="add" size={16} color={Colors.brand} />
-                                <Text className="text-brand text-sm font-outfit-semibold">Yeni</Text>
+                                <Text className="text-brand text-sm font-outfit-semibold">{msg('Yeni')}</Text>
                             </Pressable>
                         </View>
 
                         {templates.length === 0 ? (
                             <Text style={styles.emptyText} className="py-2 text-center">
-                                No templates yet. Create your first one.
+                                {msg('Henüz plan yok. İlk planını oluştur.')}
                             </Text>
                         ) : (
                             templates.map((template) => (
@@ -684,8 +689,7 @@ export default function ProfileScreen() {
                                             {template.name}
                                         </Text>
                                         <Text style={styles.rowMuted} className="mt-0.5 text-xs">
-                                            {template.exercises.length} exercise
-                                            {template.exercises.length !== 1 ? 's' : ''}
+                                            {countLabel(template.exercises.length, 'hareket')}
                                         </Text>
                                     </Pressable>
                                     <Pressable
@@ -702,7 +706,7 @@ export default function ProfileScreen() {
                     {/* ── APP INFO ─────────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <Text style={styles.sectionLabel} className="mb-3">
-                            Uygulama
+                            {msg('Uygulama')}
                         </Text>
 
                         <Pressable
@@ -712,7 +716,7 @@ export default function ProfileScreen() {
                         >
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="link-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Bağlı uygulamalar</Text>
+                                <Text style={styles.rowLabel}>{msg('Bağlı uygulamalar')}</Text>
                             </View>
                             <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
                         </Pressable>
@@ -720,7 +724,7 @@ export default function ProfileScreen() {
                         <View style={styles.divider} className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="information-circle-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Sürüm</Text>
+                                <Text style={styles.rowLabel}>{msg('Sürüm')}</Text>
                             </View>
                             <Text style={styles.rowMuted}>{Constants.expoConfig?.version ?? '—'}</Text>
                         </View>
@@ -728,7 +732,7 @@ export default function ProfileScreen() {
                         <View className="flex-row items-center justify-between py-3">
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="heart-outline" size={20} color={Colors.muted} />
-                                <Text style={styles.rowLabel}>Made by Alpgiray</Text>
+                                <Text style={styles.rowLabel}>{msg('Alpgiray tarafından geliştirildi')}</Text>
                             </View>
                         </View>
                     </View>
@@ -736,7 +740,7 @@ export default function ProfileScreen() {
                     {/* ── DANGER ZONE ───────────────────────── */}
                     <View style={styles.card}>
                         <Text style={styles.sectionLabel} className="mb-3">
-                            {processing ? 'İşlem sürüyor…' : 'Hesap ve veriler'}
+                            {processing ? msg('İşlem sürüyor…') : msg('Hesap ve veriler')}
                         </Text>
                         <Pressable
                             disabled={processing}
@@ -746,7 +750,7 @@ export default function ProfileScreen() {
                         >
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="log-out-outline" size={20} color={Colors.negative} />
-                                <Text style={styles.dangerText}>Çıkış yap</Text>
+                                <Text style={styles.dangerText}>{msg('Çıkış yap')}</Text>
                             </View>
                             <Ionicons name="chevron-forward" size={18} color={Colors.negative} />
                         </Pressable>
@@ -758,7 +762,7 @@ export default function ProfileScreen() {
                         >
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="trash-outline" size={20} color={Colors.negative} />
-                                <Text style={styles.dangerText}>Yerel kopyayı temizle</Text>
+                                <Text style={styles.dangerText}>{msg('Yerel kopyayı temizle')}</Text>
                             </View>
                             <Ionicons name="chevron-forward" size={18} color={Colors.negative} />
                         </Pressable>
@@ -770,7 +774,7 @@ export default function ProfileScreen() {
                             <View className="flex-row items-center gap-3">
                                 <Ionicons name="person-remove-outline" size={20} color={Colors.negative} />
                                 <View>
-                                    <Text style={styles.dangerText}>Hesabı sil</Text>
+                                    <Text style={styles.dangerText}>{msg('Hesabı sil')}</Text>
                                     <Text
                                         style={{
                                             color: 'rgba(255,59,48,0.5)',
@@ -778,7 +782,7 @@ export default function ProfileScreen() {
                                             fontFamily: 'Outfit_400Regular',
                                         }}
                                     >
-                                        Hesabın ve tüm kayıtların kalıcı olarak silinir.
+                                        {msg('Hesabın ve tüm kayıtların kalıcı olarak silinir.')}
                                     </Text>
                                 </View>
                             </View>

@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 export interface FeaturedExercise {
     exerciseId: string;
     targetSets: number;
@@ -27,9 +28,9 @@ export const FEATURED_PLANS: FeaturedPlan[] = [
         name: 'Push Pull Legs',
         abbreviation: 'PPL',
         color: '#FF6000',
-        tag: 'Orta seviye',
+        get tag() { return msg('Orta seviye'); },
         daysPerWeek: 3,
-        description: 'İtiş, çekiş ve bacak hareketleri için haftada üç ayrı antrenman.',
+        get description() { return msg('İtiş, çekiş ve bacak hareketleri için haftada üç ayrı antrenman.'); },
         sessions: [
             {
                 name: 'PPL – Push',
@@ -72,9 +73,9 @@ export const FEATURED_PLANS: FeaturedPlan[] = [
         name: 'Upper / Lower',
         abbreviation: 'U/L',
         color: '#4A9EFF',
-        tag: 'Orta seviye',
+        get tag() { return msg('Orta seviye'); },
         daysPerWeek: 4,
-        description: 'Üst ve alt vücut antrenmanlarını dönüşümlü uygulayan dört günlük program.',
+        get description() { return msg('Üst ve alt vücut antrenmanlarını dönüşümlü uygulayan dört günlük program.'); },
         sessions: [
             {
                 name: 'Upper A – Horizontal',
@@ -129,9 +130,9 @@ export const FEATURED_PLANS: FeaturedPlan[] = [
         name: 'Full Body',
         abbreviation: 'FB',
         color: '#FF453A',
-        tag: 'Her seviye',
+        get tag() { return msg('Her seviye'); },
         daysPerWeek: 3,
-        description: 'Her seansta bütün ana kas gruplarını çalıştıran üç günlük program.',
+        get description() { return msg('Her seansta bütün ana kas gruplarını çalıştıran üç günlük program.'); },
         sessions: [
             {
                 name: 'Full Body – Day 1',
@@ -173,9 +174,9 @@ export const FEATURED_PLANS: FeaturedPlan[] = [
         name: 'Beginner',
         abbreviation: 'BEG',
         color: '#34C759',
-        tag: 'Başlangıç',
+        get tag() { return msg('Başlangıç seviyesi'); },
         daysPerWeek: 3,
-        description: 'Temel hareketleri öğrenmeye yönelik, tüm vücudu çalıştıran başlangıç programı.',
+        get description() { return msg('Temel hareketleri öğrenmeye yönelik, tüm vücudu çalıştıran başlangıç programı.'); },
         sessions: [
             {
                 name: 'Beginner – Day A',

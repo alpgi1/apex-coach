@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import { Session, Subscription } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { getSupabase } from '../lib/supabase';
@@ -39,7 +40,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             } = await Promise.race([
                 auth.getSession(),
                 new Promise<never>((_, reject) => {
-                    timeout = setTimeout(() => reject(new Error('Giriş yanıt vermedi')), 12000);
+                    timeout = setTimeout(() => reject(new Error(msg('Giriş yanıt vermedi'))), 12000);
                 }),
             ]);
             if (instance !== generation) return;
@@ -58,7 +59,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     signIn: async (email: string, password: string) => {
-        if (get().isLoading) throw new Error('İşlem sürüyor');
+        if (get().isLoading) throw new Error(msg('İşlem sürüyor'));
         set({ isLoading: true });
         try {
             const { error } = await getSupabase().auth.signInWithPassword({ email, password });
@@ -69,7 +70,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     },
 
     signUp: async (email: string, password: string) => {
-        if (get().isLoading) throw new Error('İşlem sürüyor');
+        if (get().isLoading) throw new Error(msg('İşlem sürüyor'));
         set({ isLoading: true });
         try {
             const { error, data } = await getSupabase().auth.signUp({ email, password });

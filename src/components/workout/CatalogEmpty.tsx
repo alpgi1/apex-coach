@@ -3,7 +3,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../../constants/theme';
 
 import { catalogText, emptyReason } from '../../constants/catalogText';
-const { empty } = catalogText;
 
 export default function CatalogEmpty({
     filter,
@@ -16,6 +15,7 @@ export default function CatalogEmpty({
     clear: () => void;
     create: () => void;
 }) {
+    const { empty } = catalogText();
     const reason = emptyReason(filter);
     return (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20 }}>

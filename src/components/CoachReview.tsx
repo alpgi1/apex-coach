@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -49,24 +50,22 @@ export default function CoachReview({
         <Modal visible animationType="slide" onRequestClose={onClose}>
             <SafeAreaView style={{ flex: 1, backgroundColor: Colors.canvas }}>
                 <View className="flex-row items-center justify-between px-5 py-3">
-                    <Text className="font-outfit-bold text-ink text-xl">Gemini ile paylaşım</Text>
+                    <Text className="font-outfit-bold text-ink text-xl">{msg('Gemini ile paylaşım')}</Text>
                     <Pressable accessibilityRole="button" onPress={onClose} className="py-3 px-2">
-                        <Text className="text-brand font-outfit-semibold">Vazgeç</Text>
+                        <Text className="text-brand font-outfit-semibold">{msg('Vazgeç')}</Text>
                     </Pressable>
                 </View>
                 <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24 }}>
                     <Text className="text-muted text-base mb-3">
-                        Seçtiğin içerik Apex sunucusu üzerinden Gemini’ye gidecek. Profilin, vücut ölçümlerin ve
-                        özel hareket adların otomatik eklenmez. Yazdığın kişisel bilgileri göndermeden önce
-                        kontrol et.
+                        {msg('Seçtiğin içerik Apex sunucusu üzerinden Gemini’ye gidecek. Profilin, vücut ölçümlerin ve özel hareket adların otomatik eklenmez. Yazdığın kişisel bilgileri göndermeden önce kontrol et.')}
                     </Text>
                     {prior && (
                         <Text className="text-ink mb-3">
-                            Aynı mesajı önceki seçiminle yeniden deniyorsun. Farklı içerik için yeni sohbet aç.
+                            {msg('Aynı mesajı önceki seçiminle yeniden deniyorsun. Farklı içerik için yeni sohbet aç.')}
                         </Text>
                     )}
                     <View className="bg-surface rounded-2xl p-4 mb-4">
-                        <Text className="font-outfit-semibold text-muted">Mesajın</Text>
+                        <Text className="font-outfit-semibold text-muted">{msg('Mesajın')}</Text>
                         <Text selectable className="text-ink text-base mt-1">
                             {message}
                         </Text>
@@ -75,10 +74,10 @@ export default function CoachReview({
                         <View className="bg-surface rounded-2xl p-4 mb-4">
                             <View className="flex-row items-center justify-between gap-3">
                                 <Text className="text-ink font-outfit-semibold flex-1">
-                                    Son {history.length} mesajı ekle
+                                    {msg('Son')} {history.length} {msg('mesajı ekle')}
                                 </Text>
                                 <Switch
-                                    accessibilityLabel="Önceki mesajları ekle"
+                                    accessibilityLabel={msg('Önceki mesajları ekle')}
                                     disabled={!!prior}
                                     value={includeHistory}
                                     onValueChange={setIncludeHistory}
@@ -86,14 +85,13 @@ export default function CoachReview({
                                 />
                             </View>
                             <Text className="text-muted mt-2">
-                                Her mesajın ilk 2.000 karakteri paylaşılabilir. Önceki yanıtlarda antrenman
-                                verileri bulunabilir.
+                                {msg('Her mesajın ilk 2.000 karakteri paylaşılabilir. Önceki yanıtlarda antrenman verileri bulunabilir.')}
                             </Text>
                             {includeHistory &&
                                 history.map((entry, index) => (
                                     <View key={index} className="mt-3">
                                         <Text className="font-outfit-semibold text-brand">
-                                            {entry.role === 'user' ? 'Sen' : 'Apex Koç'}
+                                            {entry.role === 'user' ? msg('Sen') : msg('Apex Koç')}
                                         </Text>
                                         <Text selectable className="text-ink">
                                             {entry.text}
@@ -103,10 +101,9 @@ export default function CoachReview({
                         </View>
                     )}
                     <View className="bg-surface rounded-2xl p-4 mb-4">
-                        <Text className="text-ink font-outfit-semibold">Son 7 günün antrenmanları</Text>
+                        <Text className="text-ink font-outfit-semibold">{msg('Son 7 günün antrenmanları')}</Text>
                         <Text className="text-muted mt-2">
-                            Cihazda {localCount} seans, eşitleme sırasında {pendingCount} işlem var. Özet
-                            yalnızca sunucudaki son 20 seansı kapsayabilir.
+                            {msg('Cihazda')} {localCount} {msg('seans, eşitleme sırasında')} {pendingCount} {msg('işlem var. Özet yalnızca sunucudaki son 20 seansı kapsayabilir.')}
                         </Text>
                         {!prior && (
                             <Pressable
@@ -117,34 +114,32 @@ export default function CoachReview({
                             >
                                 <Text className="text-brand font-outfit-semibold">
                                     {training
-                                        ? 'Özeti çıkar'
+                                        ? msg('Özeti çıkar')
                                         : loading
-                                          ? 'Özet hazırlanıyor…'
+                                          ? msg('Özet hazırlanıyor…')
                                           : failed
-                                            ? 'Tekrar dene'
-                                            : 'Sunucudaki özeti getir ve ekle'}
+                                            ? msg('Tekrar dene')
+                                            : msg('Sunucudaki özeti getir ve ekle')}
                                 </Text>
                             </Pressable>
                         )}
-                        {failed && <Text className="text-ink">Özet alınamadı. Antrenmanlar eklenmedi.</Text>}
+                        {failed && <Text className="text-ink">{msg('Özet alınamadı. Antrenmanlar eklenmedi.')}</Text>}
                         {training ? (
                             <>
                                 <Text className="text-brand font-outfit-semibold">
-                                    {training.workoutsAnalyzed} seans eklendi
-                                    {training.partial ? ' · Kısmi özet' : ''}
+                                    {training.workoutsAnalyzed} {msg('seans eklendi')}
+                                    {training.partial ? ' ' + msg('· Kısmi özet') : ''}
                                 </Text>
                                 <Text selectable className="text-ink mt-2 leading-6">
                                     {training.text}
                                 </Text>
                             </>
                         ) : (
-                            <Text className="text-muted mt-2">Antrenman özeti paylaşılmayacak.</Text>
+                            <Text className="text-muted mt-2">{msg('Antrenman özeti paylaşılmayacak.')}</Text>
                         )}
                     </View>
                     <Text className="text-muted">
-                        Sohbet bu cihazda kalır. Aynı isteği tekrar işlememek için Apex, yanıtı ve istek parmak
-                        izini yaklaşık 24 saat saklar. Cihazdan silmek bu kopyayı veya Google’ın kayıtlarını
-                        silmez. Google’ın saklama koşulları kullanılan Gemini hizmetine bağlıdır.
+                        {msg('Sohbet bu cihazda kalır. Aynı isteği tekrar işlememek için Apex, yanıtı ve istek parmak izini yaklaşık 24 saat saklar. Cihazdan silmek bu kopyayı veya Google’ın kayıtlarını silmez. Google’ın saklama koşulları kullanılan Gemini hizmetine bağlıdır.')}
                     </Text>
                 </ScrollView>
                 <Pressable
@@ -156,10 +151,10 @@ export default function CoachReview({
                 >
                     <Text className="text-white font-outfit-semibold text-base">
                         {training
-                            ? 'Özetle birlikte gönder'
+                            ? msg('Özetle birlikte gönder')
                             : includeHistory
-                              ? 'Sohbeti gönder'
-                              : 'Yalnızca mesajı gönder'}
+                              ? msg('Sohbeti gönder')
+                              : msg('Yalnızca mesajı gönder')}
                     </Text>
                 </Pressable>
             </SafeAreaView>

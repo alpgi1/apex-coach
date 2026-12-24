@@ -1,3 +1,5 @@
+import { countLabel, msg, locale } from '../../src/i18n/language';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { activitySummary, measurementSummary } from '../../src/utils/setEntry';
 import { syncNow, useSync } from '../../src/services/sync';
 import { useWorkoutStore } from '../../src/store/workoutStore';
@@ -22,6 +24,7 @@ import { WorkoutSession, WorkoutTemplate } from '../../src/types/workout.types';
 import { formatVolume, isSameDay, isToday } from '../../src/utils/formatters';
 
 export default function DashboardScreen() {
+    const language = useLanguage();
     const unit = useUserStore((s) => s.weightUnit);
     const router = useRouter();
     const sync = useSync();
@@ -66,7 +69,7 @@ export default function DashboardScreen() {
         }, [targetRIR, revision, historyRevision, date, unit]),
     );
 
-    const week = useMemo(() => weekOf(date, history), [date, history]);
+    const week = useMemo(() => weekOf(date, history), [date, history, language]);
     const today = isToday(date);
     const selected = history.filter((s) => isSameDay(date, new Date(s.startTime)));
     const rows = today ? history.slice(0, 3) : selected;
@@ -77,7 +80,7 @@ export default function DashboardScreen() {
         if (template) {
             const current = await getTemplateById(template.id).catch(() => null);
             if (current?.updatedAt !== template.updatedAt) {
-                Alert.alert('Plan değişti', 'Son sürümü görmek için planı yeniden aç.');
+                Alert.alert(msg('Plan değişti'), msg('Son sürümü görmek için planı yeniden aç.'));
                 setRevision((v) => v + 1);
                 return;
             }
@@ -88,10 +91,10 @@ export default function DashboardScreen() {
         router.navigate('/(tabs)/workout');
     };
     const remove = (id: string) =>
-        Alert.alert('Antrenmanı sil', 'Bu antrenman geçmişinden silinsin mi?', [
-            { text: 'Vazgeç', style: 'cancel' },
+        Alert.alert(msg('Antrenmanı sil'), msg('Bu antrenman geçmişinden silinsin mi?'), [
+            { text: msg('Vazgeç'), style: 'cancel' },
             {
-                text: 'Sil',
+                text: msg('Sil'),
                 style: 'destructive',
                 onPress: async () => {
                     try {
@@ -99,7 +102,7 @@ export default function DashboardScreen() {
                         setHistory((items) => items.filter((s) => s.id !== id));
                         setRevision((v) => v + 1);
                     } catch {
-                        Alert.alert('Kayıt silinemedi');
+                        Alert.alert(msg('Kayıt silinemedi'));
                     }
                 },
             },
@@ -107,31 +110,31 @@ export default function DashboardScreen() {
 
     const hero = active
         ? {
-              label: 'DEVAM EDİYOR',
+              label: msg('DEVAM EDİYOR'),
               title: active.name,
-              sub: active.logs.length + ' hareket',
-              action: 'Devam et',
+              sub: countLabel(active.logs.length, 'hareket'),
+              action: msg('Devam et'),
               press: () => router.navigate('/(tabs)/workout'),
           }
         : today
           ? {
-                label: 'BUGÜN',
-                title: 'Antrenman',
-                sub: plans.length ? plans.length + ' kayıtlı plan' : 'Hareketlerini kendin seç.',
-                action: 'Başla',
+                label: msg('BUGÜN'),
+                title: msg('Antrenman'),
+                sub: plans.length ? countLabel(plans.length, 'kayıtlı plan') : msg('Hareketlerini kendin seç.'),
+                action: msg('Başla'),
                 press: () => setVisible(true),
             }
           : {
                 label: date
-                    .toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })
-                    .toLocaleUpperCase('tr-TR'),
-                title: selected.length ? selected[0].name : date < new Date() ? 'Kayıt yok' : 'Planlarım',
+                    .toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+                    .toLocaleUpperCase(locale()),
+                title: selected.length ? selected[0].name : date < new Date() ? msg('Kayıt yok') : msg('Planlarım'),
                 sub: selected.length
-                    ? selected.length + ' antrenman'
+                    ? countLabel(selected.length, 'antrenman')
                     : date < new Date()
-                      ? 'Bu gün için kayıt bulunamadı.'
-                      : 'Kayıtlı planlarını incele.',
-                action: selected.length ? 'İncele' : date < new Date() ? 'Bugüne dön' : 'Planlara git',
+                      ? msg('Bu gün için kayıt bulunamadı.')
+                      : msg('Kayıtlı planlarını incele.'),
+                action: selected.length ? msg('İncele') : date < new Date() ? msg('Bugüne dön') : msg('Planlara git'),
                 press: () =>
                     selected.length
                         ? router.push(`/workout/${selected[0].id}`)
@@ -145,11 +148,11 @@ export default function DashboardScreen() {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.page}>
                 <View style={styles.row}>
                     <Text style={styles.hello} numberOfLines={1} adjustsFontSizeToFit>
-                        {firstName ? 'Merhaba, ' + firstName : 'Merhaba'}
+                        {firstName ? msg('Merhaba,') + ' ' + firstName : msg('Merhaba')}
                     </Text>
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Profil"
+                        accessibilityLabel={msg('Profil')}
                         style={styles.avatar}
                         onPress={() => router.navigate('/(tabs)/profile')}
                     >
@@ -157,7 +160,7 @@ export default function DashboardScreen() {
                             <Image source={{ uri: profilePhoto }} style={StyleSheet.absoluteFill} />
                         ) : (
                             <Text style={styles.initial}>
-                                {firstName.charAt(0).toLocaleUpperCase('tr-TR') || 'A'}
+                                {firstName.charAt(0).toLocaleUpperCase(locale()) || 'A'}
                             </Text>
                         )}
                     </Pressable>
@@ -165,18 +168,18 @@ export default function DashboardScreen() {
                 <WeekPicker date={date} week={week} onChange={setDate} />
                 {error && (
                     <Pressable style={styles.card} onPress={() => setRevision((v) => v + 1)}>
-                        <Text style={styles.link}>Geçmiş yüklenemedi. Tekrar dene.</Text>
+                        <Text style={styles.link}>{msg('Geçmiş yüklenemedi. Tekrar dene.')}</Text>
                     </Pressable>
                 )}
                 {(sync.pending > 0 || sync.failed) && (
                     <Pressable onPress={syncNow} style={[styles.card, { marginTop: 0, marginBottom: 12 }]}>
                         <Text style={styles.link}>
-                            {sync.busy ? 'Eşitleniyor…' : sync.failed ? 'Eşitlemeyi tekrar dene' : 'Eşitle'} ·{' '}
-                            {sync.pending} bekleyen işlem
+                            {sync.busy ? msg('Eşitleniyor…') : sync.failed ? msg('Eşitlemeyi tekrar dene') : msg('Eşitle')} ·{' '}
+                            {countLabel(sync.pending, 'bekleyen işlem')}
                         </Text>
                         <Text style={styles.detail}>
-                            Son güncelleme{' '}
-                            {sync.last ? new Date(sync.last).toLocaleString('tr-TR') : 'henüz yok'}
+                            {msg('Son güncelleme')}{' '}
+                            {sync.last ? new Date(sync.last).toLocaleString(locale()) : msg('henüz yok')}
                         </Text>
                     </Pressable>
                 )}
@@ -207,14 +210,14 @@ export default function DashboardScreen() {
                 </View>
                 <View style={styles.heading}>
                     <Text style={styles.title}>
-                        {week.some((d) => isToday(d.day)) ? 'Bu hafta' : 'Seçilen hafta'}
+                        {week.some((d) => isToday(d.day)) ? msg('Bu hafta') : msg('Seçilen hafta')}
                     </Text>
                     <Pressable
                         onPress={openStats}
                         accessibilityRole="button"
                         style={{ minHeight: 48, justifyContent: 'center' }}
                     >
-                        <Text style={styles.link}>Gelişim ›</Text>
+                        <Text style={styles.link}>{msg('Gelişim ›')}</Text>
                     </Pressable>
                 </View>
                 <WeekSummary week={week} onPress={openStats} />
@@ -223,12 +226,12 @@ export default function DashboardScreen() {
                         <Ionicons name="sparkles" size={22} color={C.brand} />
                     </View>
                     <View style={styles.flex}>
-                        <Text style={styles.name}>Apex Koç</Text>
-                        <Text style={styles.detail}>Antrenmanını birlikte değerlendir.</Text>
+                        <Text style={styles.name}>{msg('Apex Koç')}</Text>
+                        <Text style={styles.detail}>{msg('Antrenmanını birlikte değerlendir.')}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={18} color={C.muted} />
                 </Pressable>
-                {!!streak && <Text style={styles.streak}>Antrenman serin · {streak} hafta</Text>}
+                {!!streak && <Text style={styles.streak}>{msg('Antrenman serin ·')} {countLabel(streak, 'hafta')}</Text>}
                 {insights
                     .filter((i) => !dismissed.includes(i.id))
                     .map((i) => (
@@ -238,7 +241,7 @@ export default function DashboardScreen() {
                                 <Text style={styles.detail}>{i.message}</Text>
                             </View>
                             <Pressable
-                                accessibilityLabel="Öneriyi gizle"
+                                accessibilityLabel={msg('Öneriyi gizle')}
                                 accessibilityRole="button"
                                 style={styles.iconButton}
                                 onPress={() => setDismissed((ids) => [...ids, i.id])}
@@ -248,18 +251,18 @@ export default function DashboardScreen() {
                         </View>
                     ))}
                 <View style={styles.heading}>
-                    <Text style={styles.title}>{today ? 'Son antrenmanlar' : 'Günün kayıtları'}</Text>
+                    <Text style={styles.title}>{today ? msg('Son antrenmanlar') : msg('Günün kayıtları')}</Text>
                     {today && (
                         <Pressable
                             onPress={openStats}
                             accessibilityRole="button"
                             style={{ minHeight: 48, justifyContent: 'center' }}
                         >
-                            <Text style={styles.link}>Tümü ›</Text>
+                            <Text style={styles.link}>{msg('Tümü ›')}</Text>
                         </Pressable>
                     )}
                 </View>
-                {rows.length === 0 && <Text style={styles.detail}>Bu dönem için antrenman kaydı yok.</Text>}
+                {rows.length === 0 && <Text style={styles.detail}>{msg('Bu dönem için antrenman kaydı yok.')}</Text>}
                 {rows.map((s) => (
                     <View style={[styles.card, styles.row]} key={s.id}>
                         <Pressable style={styles.flex} onPress={() => router.push(`/workout/${s.id}`)}>
@@ -267,13 +270,12 @@ export default function DashboardScreen() {
                                 {s.name}
                             </Text>
                             <Text style={styles.detail}>
-                                {new Date(s.startTime).toLocaleDateString('tr-TR')} ·{' '}
-                                {s.logs.reduce((n, l) => n + l.sets.filter((x) => x.isCompleted).length, 0)} set
-                                · {activitySummary(s, unit)}
+                                {new Date(s.startTime).toLocaleDateString(locale())} ·{' '}
+                                {countLabel(s.logs.reduce((n, l) => n + l.sets.filter((x) => x.isCompleted).length, 0), 'set')} · {activitySummary(s, unit)}
                             </Text>
                         </Pressable>
                         <Pressable
-                            accessibilityLabel={s.name + ' kaydını sil'}
+                            accessibilityLabel={msg('$0 kaydını sil', s.name)}
                             onPress={() => remove(s.id)}
                             accessibilityRole="button"
                             style={styles.iconButton}

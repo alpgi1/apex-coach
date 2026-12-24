@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { apiRequest } from './client';
 
 type State = 'PENDING' | 'DELETED';
@@ -7,7 +8,7 @@ export async function deleteAccount(): Promise<State> {
     });
     if (result === undefined || result.state === 'DELETED') return 'DELETED';
     if (result.state === 'PENDING') return 'PENDING';
-    throw new Error('Silme sonucu doğrulanamadı');
+    throw new Error(msg('Silme sonucu doğrulanamadı'));
 }
 
 export const deletionStatus = () => apiRequest<{ state: State | 'ACTIVE' }>('GET', '/api/v1/user/me/deletion');

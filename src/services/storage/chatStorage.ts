@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import * as Crypto from 'expo-crypto';
 import { ChatConversation, ChatMessage } from '../../types/chat.types';
 import type { SharingChoice } from '../api/aiApi';
@@ -15,7 +16,7 @@ function create(title: string): ChatConversation {
     );
     return { id, title, createdAt: now, updatedAt: now };
 }
-export const createConversation = async (title = 'Yeni sohbet') => create(title);
+export const createConversation = async (title = msg('Yeni sohbet')) => create(title);
 export const getAllConversations = async () =>
     db.getAllSync<ChatConversation>('SELECT * FROM chat_conversations ORDER BY updatedAt DESC,rowid DESC');
 export const updateConversationTitle = async (id: string, title: string) => {
@@ -68,7 +69,7 @@ export function pendingChoice(messageId: string): SharingChoice | undefined {
         (choice.training &&
             (typeof choice.training.text !== 'string' || !/^[a-f0-9]{64}$/.test(choice.training.digest)))
     )
-        throw new Error('Paylaşım tercihi doğrulanamadı');
+        throw new Error(msg('Paylaşım tercihi doğrulanamadı'));
     return choice;
 }
 // Both the prompt and original approval survive an app restart. A replay uses
@@ -88,16 +89,16 @@ export function beginTurn(
         );
         if (retry) {
             if (!last || last.id !== retry.id || last.role !== 'user' || last.content !== content)
-                throw new Error('Sohbet değişti');
+                throw new Error(msg('Sohbet değişti'));
             message = last;
             const previous = pendingChoice(last.id);
             if (
                 previous &&
                 (previous.history !== choice.history || previous.training?.digest !== choice.training?.digest)
             )
-                throw new Error('Paylaşım değişti');
+                throw new Error(msg('Paylaşım değişti'));
         } else {
-            if (last?.role === 'user') throw new Error('Yanıt bekleniyor');
+            if (last?.role === 'user') throw new Error(msg('Yanıt bekleniyor'));
             message = {
                 id: Crypto.randomUUID(),
                 conversationId: id,
@@ -114,7 +115,7 @@ export function beginTurn(
 }
 export function finishTurn(prompt: ChatMessage, content: string) {
     if (typeof content !== 'string' || !content.trim() || content.length > 10000)
-        throw new Error('Geçersiz yanıt');
+        throw new Error(msg('Geçersiz yanıt'));
     const answer: ChatMessage = {
         id: Crypto.randomUUID(),
         conversationId: prompt.conversationId,
@@ -130,7 +131,7 @@ export function finishTurn(prompt: ChatMessage, content: string) {
                 prompt.conversationId,
             )
         )
-            throw new Error('Sohbet değişti');
+            throw new Error(msg('Sohbet değişti'));
         db.runSync('DELETE FROM chat_pending WHERE messageId=?', prompt.id);
         insert(answer);
     });

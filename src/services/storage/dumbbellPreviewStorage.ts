@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import db, { owner } from './database';
 import {
     legacyPairsQuery,
@@ -14,7 +15,7 @@ export type PairSnapshot = { account: string; rows: LegacyPair[]; raw: string | 
 export async function loadPairPreview(): Promise<PairSnapshot> {
     const account = owner;
     const rows = await db.getAllAsync<LegacyPair>(legacyPairsQuery);
-    if (!account || account !== owner) throw Error('Hesap değişti.');
+    if (!account || account !== owner) throw Error(msg('Hesap değişti.'));
     const raw = readRaw();
     return { account, rows, raw, saved: parsePreview(raw, rows) };
 }
@@ -23,7 +24,7 @@ export function storePairPreview(snapshot: PairSnapshot, next: PreviewChoice): P
     const raw = JSON.stringify(next);
     db.withTransactionSync(() => {
         if (!owner || owner !== snapshot.account || snapshot.raw !== readRaw())
-            throw Error('Kayıtlar değişti.');
+            throw Error(msg('Kayıtlar değişti.'));
         const current = db.getAllSync<LegacyPair>(legacyPairsQuery);
         if (
             current.length !== snapshot.rows.length ||
@@ -40,7 +41,7 @@ export function storePairPreview(snapshot: PairSnapshot, next: PreviewChoice): P
                 );
             })
         )
-            throw Error('Kayıtlar değişti.');
+            throw Error(msg('Kayıtlar değişti.'));
         db.runSync('INSERT OR REPLACE INTO app_meta(key,value) VALUES (?,?)', key, raw);
     });
     return { ...snapshot, raw, saved: next };

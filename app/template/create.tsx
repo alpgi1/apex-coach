@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n/language';
 import { Alert } from 'react-native';
 import { PlanTargets, Targets, readTargets } from '../../src/components/workout/PlanTargets';
 import { useUserStore } from '../../src/store/userStore';
@@ -98,10 +99,10 @@ export default function CreateTemplateScreen() {
             router.back();
         } catch (e) {
             Alert.alert(
-                'Plan kaydedilemedi',
+                msg('Plan kaydedilemedi'),
                 e instanceof Error && e.message.includes(' · ')
                     ? e.message
-                    : 'Hedefleri kontrol edip yeniden dene.',
+                    : msg('Hedefleri kontrol edip yeniden dene.'),
             );
             setSaving(false);
         }
@@ -120,14 +121,14 @@ export default function CreateTemplateScreen() {
                     <Ionicons name="chevron-back" size={22} color={Colors.ink} />
                 </Pressable>
 
-                <Text className="text-ink text-lg font-bold">Yeni plan</Text>
+                <Text className="text-ink text-lg font-bold">{msg('Yeni plan')}</Text>
 
                 <Pressable
                     onPress={handleSave}
                     disabled={saving || !canSave}
                     className={`px-4 py-2 active:opacity-70 ${!canSave ? 'opacity-40' : ''}`}
                 >
-                    <Text className="text-brand font-semibold text-base">Kaydet</Text>
+                    <Text className="text-brand font-semibold text-base">{msg('Kaydet')}</Text>
                 </Pressable>
             </View>
 
@@ -140,14 +141,14 @@ export default function CreateTemplateScreen() {
                 {/* ── SECTION 2 — TEMPLATE NAME ─────────────── */}
                 <View className="mb-4">
                     <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
-                        Plan adı
+                        {msg('Plan adı')}
                     </Text>
                     <TextInput
                         value={templateName}
                         onChangeText={setTemplateName}
-                        accessibilityLabel="Plan adı"
+                        accessibilityLabel={msg('Plan adı')}
                         maxLength={100}
-                        placeholder="Örn. Üst vücut A"
+                        placeholder={msg('Örn. Üst vücut A')}
                         placeholderTextColor={Colors.muted}
                         className="bg-soft rounded-xl px-4 py-3.5 text-ink text-base"
                     />
@@ -156,13 +157,13 @@ export default function CreateTemplateScreen() {
                 {/* ── SECTION 3 — DESCRIPTION ───────────────── */}
                 <View className="mb-6">
                     <Text className="text-muted text-xs font-semibold uppercase tracking-wider mb-2">
-                        Açıklama (isteğe bağlı)
+                        {msg('Açıklama (isteğe bağlı)')}
                     </Text>
                     <TextInput
                         value={description}
                         onChangeText={setDescription}
-                        accessibilityLabel="Plan açıklaması"
-                        placeholder="Örn. Omuz ve sırt çalışması"
+                        accessibilityLabel={msg('Plan açıklaması')}
+                        placeholder={msg('Örn. Omuz ve sırt çalışması')}
                         placeholderTextColor={Colors.muted}
                         multiline
                         numberOfLines={3}
@@ -174,7 +175,7 @@ export default function CreateTemplateScreen() {
                 {/* ── SECTION 4 — EXERCISES ─────────────────── */}
                 <View className="flex-row items-center justify-between mb-3">
                     <Text className="text-ink text-lg font-bold">
-                        Hareketler{exercises.length > 0 ? ` (${exercises.length})` : ''}
+                        {msg('Hareketler')}{exercises.length > 0 ? ` (${exercises.length})` : ''}
                     </Text>
                 </View>
 
@@ -241,7 +242,7 @@ export default function CreateTemplateScreen() {
                     onPress={() => setIsPickerVisible(true)}
                     className="border border-brand rounded-full py-3 items-center mb-6 active:opacity-70"
                 >
-                    <Text className="text-brand font-bold text-sm">+ Hareket ekle</Text>
+                    <Text className="text-brand font-bold text-sm">{msg('+ Hareket ekle')}</Text>
                 </Pressable>
 
                 {/* ── SECTION 5 — SAVE BUTTON ───────────────── */}
@@ -252,7 +253,7 @@ export default function CreateTemplateScreen() {
                         !canSave ? 'opacity-50' : ''
                     }`}
                 >
-                    <Text className="text-white font-bold text-base">Planı kaydet</Text>
+                    <Text className="text-white font-bold text-base">{msg('Planı kaydet')}</Text>
                 </Pressable>
             </ScrollView>
 

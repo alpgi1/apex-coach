@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import type { WorkoutSession, WorkoutSet } from '../../types/workout.types';
 
 export interface BestAttempt {
@@ -45,20 +46,20 @@ export function personalBests(history: WorkoutSession[], best = new Map<string, 
                     }
                 }
                 if (m?.kind === 'cardio') {
-                    consider('En uzun aktif süre', m.durationSec ?? 0);
-                    consider('En uzun mesafe', m.distanceM ?? 0);
-                } else if (m?.kind === 'timed') consider('En uzun süre', m.durationSec ?? 0);
-                else if (m?.kind === 'carry') consider('Yük × mesafe', set.weightKg * (m.distanceM ?? 0));
-                else if (m?.kind === 'assisted') consider('Destekli tekrar', set.reps);
+                    consider(msg('En uzun aktif süre'), m.durationSec ?? 0);
+                    consider(msg('En uzun mesafe'), m.distanceM ?? 0);
+                } else if (m?.kind === 'timed') consider(msg('En uzun süre'), m.durationSec ?? 0);
+                else if (m?.kind === 'carry') consider(msg('Yük × mesafe'), set.weightKg * (m.distanceM ?? 0));
+                else if (m?.kind === 'assisted') consider(msg('Destekli tekrar'), set.reps);
                 else if (set.reps > 0) {
-                    if (set.weightKg) consider('En yüksek dış yük', set.weightKg);
-                    consider('En çok tekrar', set.reps);
+                    if (set.weightKg) consider(msg('En yüksek dış yük'), set.weightKg);
+                    consider(msg('En çok tekrar'), set.reps);
                     if (
                         set.weightKg &&
                         set.reps <= 10 &&
                         (!m || (m.kind === 'strength' && m.leftReps == null && m.loadMode !== 'alternating'))
                     )
-                        consider('Tahmini 1 TM', set.weightKg * (set.reps === 1 ? 1 : 1 + set.reps / 30));
+                        consider(msg('Tahmini 1 TM'), set.weightKg * (set.reps === 1 ? 1 : 1 + set.reps / 30));
                 }
             }
     return Array.from(best.values()).sort((a, b) => b.date.localeCompare(a.date));

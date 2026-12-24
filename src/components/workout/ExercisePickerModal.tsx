@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import CatalogEmpty from './CatalogEmpty';
 import CustomExerciseEditor from './CustomExerciseEditor';
 import ExerciseThumbnail, { exerciseLabel, subtitle } from './ExerciseThumbnail';
@@ -105,7 +106,7 @@ export default function ExercisePickerModal({
             </Pressable>
             <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={item.name + (item.favorite ? ' favorilerden çıkar' : ' favorilere ekle')}
+                accessibilityLabel={item.name + (item.favorite ? ' ' + msg('favorilerden çıkar') : ' ' + msg('favorilere ekle'))}
                 onPress={(e) => {
                     e.stopPropagation();
                     void star(item.id);
@@ -149,9 +150,9 @@ export default function ExercisePickerModal({
 
                     {/* Header */}
                     <View className="flex-row items-center justify-between px-5 pb-3">
-                        <Text className="text-ink text-xl flex-1 font-outfit-bold">Hareket ekle</Text>
+                        <Text className="text-ink text-xl flex-1 font-outfit-bold">{msg('Hareket ekle')}</Text>
                         <Pressable
-                            accessibilityLabel="Kişisel hareket oluştur"
+                            accessibilityLabel={msg('Kişisel hareket oluştur')}
                             accessibilityRole="button"
                             onPress={() => setCreating(true)}
                             className="w-12 h-12 items-center justify-center bg-brand rounded-full"
@@ -160,7 +161,7 @@ export default function ExercisePickerModal({
                         </Pressable>
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="Kapat"
+                            accessibilityLabel={msg('Kapat')}
                             onPress={onClose}
                             className="w-12 h-12 ml-2 items-center justify-center rounded-full bg-soft active:opacity-70"
                         >
@@ -173,8 +174,8 @@ export default function ExercisePickerModal({
                         <Ionicons name="search" size={18} color={Colors.muted} style={{ marginRight: 8 }} />
                         <TextInput
                             className="flex-1 text-ink text-base"
-                            accessibilityLabel="Hareket ara"
-                            placeholder="Hareket ara"
+                            accessibilityLabel={msg('Hareket ara')}
+                            placeholder={msg('Hareket ara')}
                             placeholderTextColor={Colors.muted}
                             value={query}
                             onChangeText={handleSearch}
@@ -184,7 +185,7 @@ export default function ExercisePickerModal({
                         {query.length > 0 && (
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel="Aramayı temizle"
+                                accessibilityLabel={msg('Aramayı temizle')}
                                 hitSlop={12}
                                 onPress={() => handleSearch('')}
                                 className="ml-2 active:opacity-70"
@@ -223,7 +224,7 @@ export default function ExercisePickerModal({
                                             fontFamily: 'Outfit_600SemiBold',
                                         }}
                                     >
-                                        {f}
+                                        {msg(f)}
                                     </Text>
                                 </Pressable>
                             ))}
@@ -266,12 +267,12 @@ export default function ExercisePickerModal({
                     {isLoading ? (
                         <View className="items-center justify-center py-16">
                             <ActivityIndicator size="large" color={Colors.brand} />
-                            <Text className="text-muted text-sm mt-3">Hareketler yükleniyor…</Text>
+                            <Text className="text-muted text-sm mt-3">{msg('Hareketler yükleniyor…')}</Text>
                         </View>
                     ) : failed ? (
                         <Pressable accessibilityRole="button" onPress={retry} className="items-center py-12">
-                            <Text className="text-ink">Katalog okunamadı.</Text>
-                            <Text className="text-brand font-outfit-semibold p-4">Tekrar dene</Text>
+                            <Text className="text-ink">{msg('Katalog okunamadı.')}</Text>
+                            <Text className="text-brand font-outfit-semibold p-4">{msg('Tekrar dene')}</Text>
                         </Pressable>
                     ) : exercises.length === 0 ? (
                         <CatalogEmpty

@@ -1,3 +1,6 @@
+import { msg } from '../../src/i18n/language';
+import LanguagePicker from '../../src/components/LanguagePicker';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { Colors } from '../../src/constants/theme';
 import { Link } from 'expo-router';
 import { useState } from 'react';
@@ -18,6 +21,7 @@ import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
 import { useAuthStore } from '../../src/store/authStore';
 
 export default function SignupScreen() {
+    useLanguage();
     const { signUp, isLoading } = useAuthStore();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -25,25 +29,25 @@ export default function SignupScreen() {
 
     const handleSignup = async () => {
         if (!email.trim() || !password) {
-            Alert.alert('Kontrol et', 'E-posta ve parola gerekli.');
+            Alert.alert(msg('Kontrol et'), msg('E-posta ve parola gerekli.'));
             return;
         }
         if (password !== passwordConfirm) {
-            Alert.alert('Kontrol et', 'Parolalar eşleşmiyor.');
+            Alert.alert(msg('Kontrol et'), msg('Parolalar eşleşmiyor.'));
             return;
         }
         if (password.length < 6) {
-            Alert.alert('Kontrol et', 'Parola en az 6 karakter olmalı.');
+            Alert.alert(msg('Kontrol et'), msg('Parola en az 6 karakter olmalı.'));
             return;
         }
         try {
             if (!(await signUp(email.trim(), password)))
                 Alert.alert(
-                    'E-postanı kontrol et',
-                    'Doğrulama bağlantısını açtıktan sonra giriş yapabilirsin.',
+                    msg('E-postanı kontrol et'),
+                    msg('Doğrulama bağlantısını açtıktan sonra giriş yapabilirsin.'),
                 );
         } catch {
-            Alert.alert('Hesap oluşturulamadı', 'E-postanı, parolanı ve bağlantını kontrol et.');
+            Alert.alert(msg('Hesap oluşturulamadı'), msg('E-postanı, parolanı ve bağlantını kontrol et.'));
         }
     };
 
@@ -63,14 +67,15 @@ export default function SignupScreen() {
                         {/* Header */}
                         <View style={styles.header}>
                             <Text style={styles.logo}>APEX</Text>
-                            <Text style={styles.tagline}>Antrenmanlarını takip et</Text>
+                            <Text style={styles.tagline}>{msg('Antrenmanlarını takip et')}</Text>
                         </View>
 
                         {/* Card */}
                         <View style={styles.card}>
-                            <Text style={styles.cardTitle}>Kayıt ol</Text>
+                            <LanguagePicker />
+                            <Text style={styles.cardTitle}>{msg('Kayıt ol')}</Text>
 
-                            <Text style={styles.label}>E-posta</Text>
+                            <Text style={styles.label}>{msg('E-posta')}</Text>
                             <TextInput
                                 value={email}
                                 onChangeText={setEmail}
@@ -82,7 +87,7 @@ export default function SignupScreen() {
                                 style={styles.input}
                             />
 
-                            <Text style={styles.label}>Parola</Text>
+                            <Text style={styles.label}>{msg('Parola')}</Text>
                             <TextInput
                                 value={password}
                                 onChangeText={setPassword}
@@ -92,7 +97,7 @@ export default function SignupScreen() {
                                 style={styles.input}
                             />
 
-                            <Text style={styles.label}>Parolayı doğrula</Text>
+                            <Text style={styles.label}>{msg('Parolayı doğrula')}</Text>
                             <TextInput
                                 value={passwordConfirm}
                                 onChangeText={setPasswordConfirm}
@@ -109,15 +114,15 @@ export default function SignupScreen() {
                                 style={[styles.button, isLoading && styles.buttonDisabled]}
                             >
                                 <Text style={styles.buttonText}>
-                                    {isLoading ? 'Hesap oluşturuluyor…' : 'Hesap oluştur'}
+                                    {isLoading ? msg('Hesap oluşturuluyor…') : msg('Hesap oluştur')}
                                 </Text>
                             </TouchableOpacity>
 
                             <View style={styles.footer}>
-                                <Text style={styles.footerText}>Hesabın var mı? </Text>
+                                <Text style={styles.footerText}>{msg('Hesabın var mı?')} </Text>
                                 <Link href={'/(auth)/login' as any} asChild>
                                     <Pressable>
-                                        <Text style={styles.footerLink}>Giriş yap</Text>
+                                        <Text style={styles.footerLink}>{msg('Giriş yap')}</Text>
                                     </Pressable>
                                 </Link>
                             </View>

@@ -1,3 +1,4 @@
+import { msg } from '../src/i18n/language';
 import { Colors } from '../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -40,7 +41,7 @@ export default function RecordsScreen() {
                     setRecords(
                         history.map((r) => ({
                             ...r,
-                            name: exerciseMap.get(r.exerciseId)?.name ?? 'Hareket',
+                            name: exerciseMap.get(r.exerciseId)?.name ?? msg('Hareket'),
                         })),
                     );
                 } catch (err) {
@@ -72,27 +73,27 @@ export default function RecordsScreen() {
             <View className="flex-row items-center px-4 pt-3 pb-2">
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Geri dön"
+                    accessibilityLabel={msg('Geri dön')}
                     hitSlop={6}
                     onPress={() => router.back()}
                     className="w-10 h-10 items-center justify-center rounded-full bg-soft active:opacity-70 mr-3"
                 >
                     <Ionicons name="chevron-back" size={22} color={Colors.ink} />
                 </Pressable>
-                <Text className="text-ink text-3xl font-bold">Rekorlar</Text>
+                <Text className="text-ink text-3xl font-bold">{msg('Rekorlar')}</Text>
             </View>
 
             {/* ── SECTION 2 — PR CARDS / SECTION 3 — EMPTY ─── */}
             {error ? (
                 <Pressable accessibilityRole="button" onPress={() => setRetry((n) => n + 1)} className="p-4">
-                    <Text className="text-brand">Rekorlar yüklenemedi · Tekrar dene</Text>
+                    <Text className="text-brand">{msg('Rekorlar yüklenemedi · Tekrar dene')}</Text>
                 </Pressable>
             ) : records.length === 0 ? (
                 <View className="flex-1 justify-center items-center px-6">
                     <Ionicons name="trophy-outline" size={64} color={Colors.muted} />
-                    <Text className="text-ink text-xl font-bold mt-4">Henüz rekor yok</Text>
+                    <Text className="text-ink text-xl font-bold mt-4">{msg('Henüz rekor yok')}</Text>
                     <Text className="text-muted text-sm mt-2 text-center">
-                        Tamamlanan çalışma setleri burada görünür.
+                        {msg('Tamamlanan çalışma setleri burada görünür.')}
                     </Text>
                 </View>
             ) : (
@@ -115,7 +116,7 @@ export default function RecordsScreen() {
                         >
                             <Text className="text-brand text-xs font-outfit-bold">
                                 {record.category}
-                                {record.category === 'Tahmini 1 TM'
+                                {record.category === msg('Tahmini 1 TM')
                                     ? ' · ' +
                                       displayLoad(record.score, unit, 1) +
                                       (unit === 'KG' ? ' kg' : ' lb')
@@ -127,7 +128,7 @@ export default function RecordsScreen() {
                             </Text>
                             <Text className="text-ink">{measurementSummary(record.set, unit)}</Text>
                             <Text className="text-muted text-xs mt-3">
-                                {formatDateMedium(record.date)} · {record.set.setNumber}. set ›
+                                {formatDateMedium(record.date)} · {msg('$0. set', record.set.setNumber)} ›
                             </Text>
                         </Pressable>
                     ))}

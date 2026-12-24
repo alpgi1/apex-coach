@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
@@ -19,7 +20,7 @@ function setNotification(rest?: RestPeriod) {
             if (seconds)
                 await Notifications.scheduleNotificationAsync({
                     identifier,
-                    content: { title: 'Dinlenme bitti', body: 'Hazırsan sıradaki sete geç.', sound: true },
+                    content: { title: msg('Dinlenme bitti'), body: msg('Hazırsan sıradaki sete geç.'), sound: true },
                     trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds },
                 });
         })
@@ -63,7 +64,7 @@ export default function RestTimer({ rest, onDismiss }: { rest: RestPeriod; onDis
                             color={isFinished ? Colors.positive : Colors.brand}
                         />
                         <Text style={[styles.label, isFinished && styles.labelFinished]}>
-                            {isFinished ? 'Dinlenme bitti' : 'Dinlenme'}
+                            {isFinished ? msg('Dinlenme bitti') : msg('Dinlenme')}
                         </Text>
                     </View>
 
@@ -73,7 +74,7 @@ export default function RestTimer({ rest, onDismiss }: { rest: RestPeriod; onDis
                         </Text>
                         <Pressable
                             accessibilityRole="button"
-                            accessibilityLabel="Sayacı kapat"
+                            accessibilityLabel={msg('Sayacı kapat')}
                             onPress={onDismiss}
                             hitSlop={8}
                             style={styles.dismissBtn}

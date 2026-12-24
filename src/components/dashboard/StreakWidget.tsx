@@ -1,3 +1,4 @@
+import { getLanguage, msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
@@ -7,11 +8,10 @@ interface Props {
     streak: StreakResult;
 }
 
-const DAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
 export default function StreakWidget({ streak }: Props) {
     const { currentStreak, isAtRisk, thisWeekWorkoutDays, nextMilestone, currentMilestone } = streak;
 
+    const days = getLanguage() === 'tr' ? ['P', 'S', 'Ç', 'P', 'C', 'C', 'P'] : ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     const accentColor = isAtRisk ? '#FFB800' : Colors.brand;
     const iconName: any = isAtRisk ? 'warning' : currentStreak > 0 ? 'flame' : 'flame-outline';
 
@@ -24,14 +24,14 @@ export default function StreakWidget({ streak }: Props) {
                 </View>
                 <View style={{ marginLeft: 10 }}>
                     <Text style={[styles.streakNum, { color: accentColor }]}>{currentStreak}</Text>
-                    <Text style={styles.streakLabel}>{isAtRisk ? 'at risk!' : 'week streak'}</Text>
+                    <Text style={styles.streakLabel}>{isAtRisk ? msg('seri riskte') : msg('haftalık seri')}</Text>
                 </View>
             </View>
 
             {/* Right: day dots + milestone hint */}
             <View style={styles.right}>
                 <View style={styles.dots}>
-                    {DAY_LABELS.map((label, i) => (
+                    {days.map((label, i) => (
                         <View key={i} style={styles.dayItem}>
                             <View
                                 style={[
@@ -44,14 +44,14 @@ export default function StreakWidget({ streak }: Props) {
                     ))}
                 </View>
                 {isAtRisk ? (
-                    <Text style={[styles.hint, { color: '#FFB800' }]}>Train before Wed to keep it!</Text>
+                    <Text style={[styles.hint, { color: '#FFB800' }]}>{msg('Serini korumak için çarşambadan önce antrenman yap.')}</Text>
                 ) : nextMilestone ? (
                     <Text style={styles.hint}>
-                        {nextMilestone.emoji} {nextMilestone.weeks - currentStreak}w to {nextMilestone.label}
+                        {nextMilestone.emoji} {msg('$0 için $1 hafta kaldı', nextMilestone.label, nextMilestone.weeks - currentStreak)}
                     </Text>
                 ) : currentMilestone ? (
                     <Text style={styles.hint}>
-                        {currentMilestone.emoji} {currentMilestone.label} achieved!
+                        {currentMilestone.emoji} {msg('$0 tamamlandı!', currentMilestone.label)}
                     </Text>
                 ) : null}
             </View>

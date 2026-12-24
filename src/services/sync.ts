@@ -1,3 +1,4 @@
+import { msg } from '../i18n/language';
 import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import { useAuthStore } from '../store/authStore';
@@ -61,7 +62,7 @@ export async function syncNow() {
     let failed = false;
     let status = '';
     const timer = setTimeout(() => {
-        if (current()) useSync.setState({ status: 'Bağlantı yavaş. Kayıtların cihazda tutuluyor.' });
+        if (current()) useSync.setState({ status: msg('Bağlantı yavaş. Kayıtların cihazda tutuluyor.') });
     }, 8000);
     try {
         // Preserve order within one object. A bad row must not block other sessions.
@@ -73,7 +74,7 @@ export async function syncNow() {
             if (job.failure === 'conflict') {
                 locked.add(key);
                 failed = true;
-                status = 'İki sürüm var. Profilde karşılaştır.';
+                status = msg('İki sürüm var. Profilde karşılaştır.');
                 continue;
             }
             try {
@@ -118,10 +119,10 @@ export async function syncNow() {
                         : 'offline';
                 status =
                     reason === 'conflict'
-                        ? 'İki sürüm var. Profilde karşılaştır.'
+                        ? msg('İki sürüm var. Profilde karşılaştır.')
                         : reason === 'offline'
-                          ? 'Ağa ulaşılamadı. Kayıtların cihazda.'
-                          : 'Gönderilemeyen kayıtları profilden incele.';
+                          ? msg('Ağa ulaşılamadı. Kayıtların cihazda.')
+                          : msg('Gönderilemeyen kayıtları profilden incele.');
                 db.runSync('UPDATE pending SET attempts=attempts+1, failure=? WHERE seq=?', reason, job.seq);
                 if (!(err instanceof HttpError)) break;
             }
@@ -143,7 +144,7 @@ export async function syncNow() {
             if (!current()) return;
             if (data.last || data.content.length < 100) break;
             const lastRow = data.content[data.content.length - 1];
-            if (lastRow.id === cursor?.id) throw Error('Sayfa ilerlemedi');
+            if (lastRow.id === cursor?.id) throw Error(msg('Sayfa ilerlemedi'));
             cursor = lastRow;
         }
         const plans = await fetchTemplates();
@@ -156,7 +157,7 @@ export async function syncNow() {
         if (!current()) return;
         if (db.getFirstSync("SELECT 1 FROM pending WHERE failure='conflict'")) {
             failed = true;
-            status = 'İki sürüm var. Profilde karşılaştır.';
+            status = msg('İki sürüm var. Profilde karşılaştır.');
         }
         if (failed || count()) return;
         const last = new Date().toISOString();
@@ -167,8 +168,8 @@ export async function syncNow() {
         if (!status)
             status =
                 err instanceof HttpError
-                    ? 'Sunucu hatası · ' + err.status
-                    : 'Eşitleme kesildi. Kayıtların cihazda.';
+                    ? msg('Sunucu hatası ·') + ' ' + err.status
+                    : msg('Eşitleme kesildi. Kayıtların cihazda.');
     } finally {
         clearTimeout(timer);
         if (current()) {

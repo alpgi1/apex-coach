@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import db from './database';
 
 export interface StreakMilestone {
@@ -19,12 +20,12 @@ export interface StreakResult {
 }
 
 export const STREAK_MILESTONES: StreakMilestone[] = [
-    { weeks: 1, emoji: '🌱', label: 'First Week', color: '#66BB6A' },
-    { weeks: 4, emoji: '🥉', label: 'One Month Strong', color: '#CD7F32' },
-    { weeks: 8, emoji: '🔥', label: 'Two Month Grind', color: '#FF6B35' },
-    { weeks: 12, emoji: '🥈', label: 'Quarter Year', color: '#C0C0C0' },
-    { weeks: 26, emoji: '🥇', label: 'Half Year Beast', color: '#FFD700' },
-    { weeks: 52, emoji: '👑', label: 'Year Round Athlete', color: '#9C27B0' },
+    { weeks: 1, emoji: '🌱', get label() { return msg('İlk hafta'); }, color: '#66BB6A' },
+    { weeks: 4, emoji: '🥉', get label() { return msg('Bir ayı tamamladın'); }, color: '#CD7F32' },
+    { weeks: 8, emoji: '🔥', get label() { return msg('İki ayı tamamladın'); }, color: '#FF6B35' },
+    { weeks: 12, emoji: '🥈', get label() { return msg('Üç ayı tamamladın'); }, color: '#C0C0C0' },
+    { weeks: 26, emoji: '🥇', get label() { return msg('Altı ayı tamamladın'); }, color: '#FFD700' },
+    { weeks: 52, emoji: '👑', get label() { return msg('Bir yıllık seri'); }, color: '#9C27B0' },
 ];
 
 /** Returns "YYYY-MM-DD" string of the Monday of the week containing `date`. */

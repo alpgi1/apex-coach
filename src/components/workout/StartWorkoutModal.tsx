@@ -1,3 +1,4 @@
+import { countLabel, msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { useEffect, useState } from 'react';
 import {
@@ -20,9 +21,8 @@ interface Props {
     onStart: (name: string, template?: WorkoutTemplate) => void;
 }
 
-const QUICK_PICKS = ['İtiş', 'Çekiş', 'Bacak', 'Üst vücut', 'Tüm vücut', 'Kardiyo'];
-
 export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props) {
+    const QUICK_PICKS = [msg('İtiş'), msg('Çekiş'), msg('Bacak'), msg('Üst vücut'), msg('Tüm vücut'), msg('Kardiyo')];
     const [inputValue, setInputValue] = useState<string>('');
     const [selectedPill, setSelectedPill] = useState<string | null>(null);
     const [selectedTemplate, setSelectedTemplate] = useState<WorkoutTemplate | null>(null);
@@ -93,7 +93,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                 {/* Backdrop */}
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Kapat"
+                    accessibilityLabel={msg('Kapat')}
                     className="absolute inset-0 bg-black/50"
                     onPress={handleClose}
                 />
@@ -108,18 +108,18 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
 
                         <ScrollView keyboardShouldPersistTaps="handled" className="px-5 pt-2">
                             {/* Header */}
-                            <Text className="text-ink text-xl font-outfit-bold mb-1">Yeni antrenman</Text>
-                            <Text className="text-muted text-sm mb-5">Bir ad yaz veya aşağıdan seç.</Text>
+                            <Text className="text-ink text-xl font-outfit-bold mb-1">{msg('Yeni antrenman')}</Text>
+                            <Text className="text-muted text-sm mb-5">{msg('Bir ad yaz veya aşağıdan seç.')}</Text>
 
                             {/* Text input */}
                             <TextInput
                                 maxLength={100}
-                                accessibilityLabel="Antrenman adı"
+                                accessibilityLabel={msg('Antrenman adı')}
                                 value={inputValue}
                                 onChangeText={handleTextChange}
                                 onFocus={() => setIsFocused(true)}
                                 onBlur={() => setIsFocused(false)}
-                                placeholder="Antrenman adı"
+                                placeholder={msg('Antrenman adı')}
                                 placeholderTextColor={Colors.muted}
                                 autoFocus
                                 returnKeyType="done"
@@ -133,7 +133,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                             {templates.length > 0 && (
                                 <View className="mb-5">
                                     <Text className="text-muted text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
-                                        Planlarım
+                                        {msg('Planlarım')}
                                     </Text>
                                     <ScrollView
                                         horizontal
@@ -160,7 +160,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                                                         {template.name}
                                                     </Text>
                                                     <Text className="text-muted text-xs mt-0.5">
-                                                        {template.exercises.length} hareket
+                                                        {countLabel(template.exercises.length, 'hareket')}
                                                     </Text>
                                                 </Pressable>
                                             );
@@ -171,7 +171,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
 
                             {/* Quick select */}
                             <Text className="text-muted text-xs font-outfit-semibold mb-3 uppercase tracking-wider">
-                                Hızlı seçim
+                                {msg('Hızlı seçim')}
                             </Text>
                             <View className="flex-row flex-wrap gap-2 mb-6">
                                 {QUICK_PICKS.map((name) => {
@@ -206,7 +206,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                                     onPress={handleClose}
                                     className="flex-1 bg-soft rounded-full min-h-[52px] items-center justify-center active:opacity-70"
                                 >
-                                    <Text className="text-ink text-base font-outfit-semibold">Vazgeç</Text>
+                                    <Text className="text-ink text-base font-outfit-semibold">{msg('Vazgeç')}</Text>
                                 </Pressable>
 
                                 <Pressable
@@ -217,7 +217,7 @@ export default function StartWorkoutModal({ isVisible, onClose, onStart }: Props
                                         !canStart ? 'opacity-50' : ''
                                     }`}
                                 >
-                                    <Text className="text-white text-base font-outfit-bold mr-1">Başlat</Text>
+                                    <Text className="text-white text-base font-outfit-bold mr-1">{msg('Başlat')}</Text>
                                     <Text className="text-white text-base font-outfit-bold">→</Text>
                                 </Pressable>
                             </View>

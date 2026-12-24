@@ -1,3 +1,5 @@
+import { englishGuideFor } from '../src/i18n/englishGuides';
+import { getLanguage } from '../src/i18n/language';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -18,7 +20,6 @@ import { guideFor, contentVersion } from '../src/services/storage/instructionsMi
 import type { ExerciseMetadata, SpecificMuscle } from '../src/types/exercise.types';
 import { kindOf } from '../src/utils/setEntry';
 
-const { detail: copy, reasons, patterns, modes, hints, groups, equipment } = catalogText;
 const muscleNames = (list: SpecificMuscle[]) => list.map(muscleName).join(' · ');
 function Action({ label, press }: { label: string; press: () => void }) {
     return (
@@ -32,6 +33,7 @@ function Action({ label, press }: { label: string; press: () => void }) {
     );
 }
 export default function ExerciseDetailScreen() {
+    const { detail: copy, reasons, patterns, modes, hints, groups, equipment } = catalogText();
     const router = useRouter();
     const { id } = useLocalSearchParams<{ id: string }>();
     const [item, setItem] = useState<ExerciseMetadata | null>();
@@ -73,7 +75,8 @@ export default function ExerciseDetailScreen() {
         }
     };
     const guide = item && guideFor(item);
-    const subtitle = item?.isCustom ? copy.custom + ' · ' + item.id.slice(-6) : guide?.title;
+    const instructions = item && getLanguage() === 'en' ? englishGuideFor(item) : guide?.text;
+    const subtitle = item?.isCustom ? copy.custom + ' · ' + item.id.slice(-6) : getLanguage() === 'tr' ? guide?.title : undefined;
     const back = () => (router.canGoBack() ? router.back() : router.replace('/exercises'));
     return (
         <SafeAreaView className="bg-canvas flex-1">
@@ -156,7 +159,7 @@ export default function ExerciseDetailScreen() {
                                     ? item.instructions || copy.noNote
                                     : flagged
                                       ? copy.reported
-                                      : guide?.text || copy.noGuide}
+                                      : instructions || copy.noGuide}
                             </Text>
                             {guide && (
                                 <Text className="text-muted mt-3 text-xs">

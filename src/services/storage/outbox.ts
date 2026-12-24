@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { randomUUID } from 'expo-crypto';
 import db from './database';
 
@@ -41,7 +42,7 @@ export function enqueue(kind: Kind, operation: Operation, localId: string, body:
 }
 
 export function remember(kind: Kind, local: string, remote: string, modified?: string) {
-    if (!remote) throw new Error('Eksik sunucu kimliği');
+    if (!remote) throw new Error(msg('Eksik sunucu kimliği'));
     db.runSync(
         `INSERT INTO remote_ids(kind,localId,remoteId,modified) VALUES(?,?,?,?)
         ON CONFLICT(kind,localId) DO UPDATE SET remoteId=excluded.remoteId,modified=excluded.modified`,

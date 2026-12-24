@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { useState, useRef } from 'react';
 import {
     KeyboardAvoidingView,
@@ -29,20 +30,20 @@ const gears: EquipmentType[] = [
     'OTHER',
 ];
 export const modes: Record<MeasureKind, string> = {
-    strength: 'Yük ve tekrar',
-    body: 'Vücut ağırlığı ve tekrar',
-    timed: 'Süre',
-    carry: 'Yük ve mesafe',
-    cardio: 'Kardiyo',
-    assisted: 'Destek ve tekrar',
+    get strength() { return msg('Yük ve tekrar'); },
+    get body() { return msg('Vücut ağırlığı ve tekrar'); },
+    get timed() { return msg('Süre'); },
+    get carry() { return msg('Yük ve mesafe'); },
+    get cardio() { return msg('Kardiyo'); },
+    get assisted() { return msg('Destek ve tekrar'); },
 };
 export const patterns: Record<LoadPattern, string> = {
-    standard: 'Standart',
-    single: 'Tek dambıl',
-    paired: 'İki dambıl',
-    sides: 'Sağ ve sol ayrı',
-    pairedSides: 'İki dambıl, sağ ve sol ayrı',
-    alternating: 'Dönüşümlü',
+    get standard() { return msg('Standart'); },
+    get single() { return msg('Tek dambıl'); },
+    get paired() { return msg('İki dambıl'); },
+    get sides() { return msg('Sağ ve sol ayrı'); },
+    get pairedSides() { return msg('İki dambıl, sağ ve sol ayrı'); },
+    get alternating() { return msg('Dönüşümlü'); },
 };
 const options = (kind: MeasureKind, gear: EquipmentType): LoadPattern[] => {
     if (kind === 'strength' && gear === 'DUMBBELL') return Object.keys(patterns) as LoadPattern[];
@@ -111,7 +112,7 @@ export default function CustomExerciseEditor({
     const available = options(kind, gear);
     const save = async () => {
         if (!name.trim()) {
-            setError('Hareket adını yaz.');
+            setError(msg('Hareket adını yaz.'));
             return;
         }
         if (busy.current) return;
@@ -142,8 +143,8 @@ export default function CustomExerciseEditor({
             busy.current = false;
             setError(
                 e instanceof StaleExerciseError
-                    ? 'Hareket başka bir yerde değişti. Düzenlemelerin kaydedilmedi. Notlarını kopyalayıp Vazgeç ile son sürüme dön.'
-                    : 'Kaydedilemedi. Bilgilerini kontrol edip yeniden dene.',
+                    ? msg('Hareket başka bir yerde değişti. Düzenlemelerin kaydedilmedi. Notlarını kopyalayıp Vazgeç ile son sürüme dön.')
+                    : msg('Kaydedilemedi. Bilgilerini kontrol edip yeniden dene.'),
             );
         }
     };
@@ -152,14 +153,14 @@ export default function CustomExerciseEditor({
             <SafeAreaView className="bg-canvas flex-1">
                 <View className="flex-row items-center px-5 py-3">
                     <Text accessibilityRole="header" className="flex-1 text-ink text-xl font-outfit-bold">
-                        {initial ? 'Hareketi düzenle' : 'Kişisel hareket'}
+                        {initial ? msg('Hareketi düzenle') : msg('Kişisel hareket')}
                     </Text>
                     <Pressable
                         accessibilityRole="button"
                         onPress={onClose}
                         className="min-h-12 justify-center px-2"
                     >
-                        <Text className="text-brand">Vazgeç</Text>
+                        <Text className="text-brand">{msg('Vazgeç')}</Text>
                     </Pressable>
                 </View>
                 <KeyboardAvoidingView
@@ -173,27 +174,26 @@ export default function CustomExerciseEditor({
                         <TextInput
                             value={name}
                             onChangeText={setName}
-                            accessibilityLabel="Hareket adı"
-                            placeholder="Hareket adı"
+                            accessibilityLabel={msg('Hareket adı')}
+                            placeholder={msg('Hareket adı')}
                             maxLength={100}
                             placeholderTextColor={Colors.muted}
                             className="bg-surface text-ink text-base p-4 rounded-2xl"
                         />
-                        <Choices<MuscleGroup> title="Bölge" items={groups} value={group} onChange={setGroup} />
+                        <Choices<MuscleGroup> title={msg('Bölge')} items={groups} value={group} onChange={setGroup} />
                         {initial ? (
                             <View className="bg-soft rounded-2xl mt-5 p-4">
                                 <Text className="text-ink">
                                     {exerciseLabel(gear)} · {modes[kind]} · {patterns[pattern]}
                                 </Text>
                                 <Text className="text-muted mt-2">
-                                    Geçmişini korumak için ekipman veya ölçüm türünü değiştirmek istediğinde
-                                    yeni bir hareket oluştur.
+                                    {msg('Geçmişini korumak için ekipman veya ölçüm türünü değiştirmek istediğinde yeni bir hareket oluştur.')}
                                 </Text>
                             </View>
                         ) : (
                             <>
                                 <Choices<EquipmentType>
-                                    title="Ekipman"
+                                    title={msg('Ekipman')}
                                     items={gears}
                                     value={gear}
                                     onChange={(g) => {
@@ -203,7 +203,7 @@ export default function CustomExerciseEditor({
                                     }}
                                 />
                                 <Choices<MeasureKind>
-                                    title="Ölçüm"
+                                    title={msg('Ölçüm')}
                                     items={Object.keys(modes) as MeasureKind[]}
                                     value={kind}
                                     label={(v) => modes[v]}
@@ -214,7 +214,7 @@ export default function CustomExerciseEditor({
                                 />
                                 {available.length > 1 && (
                                     <Choices<LoadPattern>
-                                        title="Uygulama biçimi"
+                                        title={msg('Uygulama biçimi')}
                                         items={available}
                                         value={pattern}
                                         onChange={setPattern}
@@ -222,21 +222,21 @@ export default function CustomExerciseEditor({
                                     />
                                 )}
                                 <Text className="text-muted mt-3">
-                                    Ölçüm ve ekipman kayıttan sonra sabit kalır.
+                                    {msg('Ölçüm ve ekipman kayıttan sonra sabit kalır.')}
                                 </Text>
                             </>
                         )}
                         <TextInput
                             value={note}
                             onChangeText={setNote}
-                            accessibilityLabel="Hareket notu"
-                            placeholder="Kendi notun (isteğe bağlı)"
+                            accessibilityLabel={msg('Hareket notu')}
+                            placeholder={msg('Kendi notun (isteğe bağlı)')}
                             multiline
                             maxLength={2000}
                             placeholderTextColor={Colors.muted}
                             className="bg-surface text-ink text-base p-4 mt-5 rounded-2xl"
                         />
-                        <Text className="text-muted mt-3">Hareket ve notun hesabınla eşitlenir.</Text>
+                        <Text className="text-muted mt-3">{msg('Hareket ve notun hesabınla eşitlenir.')}</Text>
                         {!!error && (
                             <Text accessibilityRole="alert" className="mt-4 text-ink">
                                 {error}
@@ -248,7 +248,7 @@ export default function CustomExerciseEditor({
                             className="min-h-12 bg-brand items-center justify-center mt-5 rounded-full"
                         >
                             <Text className="text-white font-outfit-semibold">
-                                {error ? 'Tekrar dene' : 'Kaydet'}
+                                {error ? msg('Tekrar dene') : msg('Kaydet')}
                             </Text>
                         </Pressable>
                     </ScrollView>

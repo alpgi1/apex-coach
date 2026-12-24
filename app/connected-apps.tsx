@@ -1,3 +1,4 @@
+import { msg, locale } from '../src/i18n/language';
 import { Colors } from '../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -81,8 +82,8 @@ export default function ConnectedAppsScreen() {
             await reconcileDeviceKeys(account, all).catch(() => {
                 if (current())
                     Alert.alert(
-                        'Cihazdaki anahtarlar doğrulanamadı',
-                        'Eski kopyaları temizlemek için listeyi tekrar aç.',
+                        msg('Cihazdaki anahtarlar doğrulanamadı'),
+                        msg('Eski kopyaları temizlemek için listeyi tekrar aç.'),
                     );
             });
         } catch {
@@ -112,9 +113,9 @@ export default function ConnectedAppsScreen() {
                 try {
                     if (!current()) return;
                     await revokeApiKey(id);
-                    Alert.alert('Anahtar saklanamadı', 'Oluşturulan anahtar iptal edildi.');
+                    Alert.alert(msg('Anahtar saklanamadı'), msg('Oluşturulan anahtar iptal edildi.'));
                 } catch {
-                    Alert.alert('Anahtar etkin olabilir', 'Bağlı uygulamalardan bu anahtarı iptal et.');
+                    Alert.alert(msg('Anahtar etkin olabilir'), msg('Bağlı uygulamalardan bu anahtarı iptal et.'));
                 }
                 await loadKeys();
                 return;
@@ -130,8 +131,8 @@ export default function ConnectedAppsScreen() {
         } catch {
             if (current())
                 Alert.alert(
-                    'Anahtar doğrulanamadı',
-                    'Listede yeni bir anahtar varsa kullanmadan önce kontrol et.',
+                    msg('Anahtar doğrulanamadı'),
+                    msg('Listede yeni bir anahtar varsa kullanmadan önce kontrol et.'),
                 );
             await loadKeys();
         } finally {
@@ -149,11 +150,11 @@ export default function ConnectedAppsScreen() {
             if (!current() || turn !== revision.current) return;
             if (!owned.some((k) => k.id === key.id && k.isActive)) {
                 await loadKeys();
-                return Alert.alert('Bu anahtar artık etkin değil.');
+                return Alert.alert(msg('Bu anahtar artık etkin değil.'));
             }
             stored = await readDeviceKey(account, key.id);
         } catch {
-            return Alert.alert('Anahtar doğrulanamadı', 'Bağlantını ve cihaz kilidini kontrol et.');
+            return Alert.alert(msg('Anahtar doğrulanamadı'), msg('Bağlantını ve cihaz kilidini kontrol et.'));
         }
         if (!current() || !focused.current || turn !== revision.current) return;
         if (stored) {
@@ -162,9 +163,9 @@ export default function ConnectedAppsScreen() {
             setCopied(false);
         } else {
             Alert.alert(
-                'Anahtar bulunamadı',
-                'Bu cihazda kopyası yok. Anahtarı iptal edip yenisini oluşturabilirsin.',
-                [{ text: 'Tamam' }],
+                msg('Anahtar bulunamadı'),
+                msg('Bu cihazda kopyası yok. Anahtarı iptal edip yenisini oluşturabilirsin.'),
+                [{ text: msg('Tamam') }],
             );
         }
     };
@@ -175,18 +176,18 @@ export default function ConnectedAppsScreen() {
             await Clipboard.setStringAsync(revealedKey);
             setCopied(true);
         } catch {
-            Alert.alert('Anahtar kopyalanamadı.');
+            Alert.alert(msg('Anahtar kopyalanamadı.'));
         }
     };
 
     const handleRevoke = (key: ApiKeyResponse) => {
         Alert.alert(
-            'Anahtarı iptal et',
-            `“${key.name}” anahtarını kullanan uygulamalar erişimi hemen kaybedecek.`,
+            msg('Anahtarı iptal et'),
+            msg('“$0” anahtarını kullanan uygulamalar erişimi hemen kaybedecek.', key.name),
             [
-                { text: 'Vazgeç', style: 'cancel' },
+                { text: msg('Vazgeç'), style: 'cancel' },
                 {
-                    text: 'İptal et',
+                    text: msg('İptal et'),
                     style: 'destructive',
                     onPress: async () => {
                         try {
@@ -195,11 +196,11 @@ export default function ConnectedAppsScreen() {
                             revision.current++;
                             setRevealedKey(null);
                             await removeDeviceKey(account, key.id).catch(() =>
-                                Alert.alert('Anahtar iptal edildi', 'Cihazdaki kopya temizlenemedi.'),
+                                Alert.alert(msg('Anahtar iptal edildi'), msg('Cihazdaki kopya temizlenemedi.')),
                             );
                             setKeys((prev) => prev.filter((k) => k.id !== key.id));
                         } catch {
-                            Alert.alert('Anahtar iptal edilemedi. Tekrar dene.');
+                            Alert.alert(msg('Anahtar iptal edilemedi. Tekrar dene.'));
                         }
                     },
                 },
@@ -208,9 +209,9 @@ export default function ConnectedAppsScreen() {
     };
 
     const formatLastUsed = (lastUsedAt: string | null): string => {
-        if (!lastUsedAt) return 'Henüz kullanılmadı';
+        if (!lastUsedAt) return msg('Henüz kullanılmadı');
         const date = new Date(lastUsedAt);
-        return `Son kullanım ${date.toLocaleDateString('tr-TR', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+        return msg('Son kullanım $0', date.toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' }));
     };
 
     return (
@@ -227,7 +228,7 @@ export default function ConnectedAppsScreen() {
                     >
                         <Ionicons name="chevron-back" size={24} color={Colors.ink} />
                     </Pressable>
-                    <Text style={styles.headerTitle}>Bağlı uygulamalar</Text>
+                    <Text style={styles.headerTitle}>{msg('Bağlı uygulamalar')}</Text>
                     <View style={{ width: 40 }} />
                 </View>
 
@@ -242,8 +243,7 @@ export default function ConnectedAppsScreen() {
                                 style={{ marginTop: 2 }}
                             />
                             <Text style={styles.descText}>
-                                Bağladığın uygulamalar antrenman tarihini, süresini ve hacmini okuyabilir.
-                                Yalnızca güvendiğin uygulamalara anahtar ver.
+                                {msg('Bağladığın uygulamalar antrenman tarihini, süresini ve hacmini okuyabilir. Yalnızca güvendiğin uygulamalara anahtar ver.')}
                             </Text>
                         </View>
                     </View>
@@ -251,13 +251,13 @@ export default function ConnectedAppsScreen() {
                     {/* ── API KEYS LIST ─────────────────────── */}
                     <View style={styles.card} className="mb-4">
                         <View className="flex-row items-center justify-between mb-3">
-                            <Text style={styles.sectionLabel}>API anahtarları</Text>
+                            <Text style={styles.sectionLabel}>{msg('API anahtarları')}</Text>
                             <Pressable
                                 onPress={() => setShowGenerateModal(true)}
                                 className="flex-row items-center gap-1 active:opacity-70"
                             >
                                 <Ionicons name="add" size={16} color={Colors.brand} />
-                                <Text style={styles.addText}>Oluştur</Text>
+                                <Text style={styles.addText}>{msg('Oluştur')}</Text>
                             </Pressable>
                         </View>
 
@@ -265,11 +265,11 @@ export default function ConnectedAppsScreen() {
                             <ActivityIndicator color={Colors.brand} style={{ paddingVertical: 16 }} />
                         ) : failed ? (
                             <Pressable onPress={loadKeys} className="p-4">
-                                <Text className="text-brand">Liste yüklenemedi. Tekrar dene</Text>
+                                <Text className="text-brand">{msg('Liste yüklenemedi. Tekrar dene')}</Text>
                             </Pressable>
                         ) : keys.length === 0 ? (
                             <Text style={styles.emptyText} className="py-4 text-center">
-                                Henüz anahtar yok.{'\n'}Uygulama bağlamak için bir anahtar oluştur.
+                                {msg('Henüz anahtar yok.')}{'\n'}{msg('Uygulama bağlamak için bir anahtar oluştur.')}
                             </Text>
                         ) : (
                             keys.map((key, index) => (
@@ -306,18 +306,18 @@ export default function ConnectedAppsScreen() {
                     {/* ── HOW TO USE ────────────────────────── */}
                     <View style={styles.card}>
                         <Text style={styles.sectionLabel} className="mb-3">
-                            Nasıl kullanılır?
+                            {msg('Nasıl kullanılır?')}
                         </Text>
                         <Text style={styles.howToText}>
-                            1. Yeni bir anahtar oluştur.{'\n'}
-                            2. Anahtarı kopyala ve uygulamanın ayarlarına yapıştır.{'\n'}
-                            3. Uygulama şu isteği kullanabilir.{'\n\n'}
+                            {msg('1. Yeni bir anahtar oluştur.')}{'\n'}
+                            {msg('2. Anahtarı kopyala ve uygulamanın ayarlarına yapıştır.')}{'\n'}
+                            {msg('3. Uygulama şu isteği kullanabilir.')}{'\n\n'}
                             <Text style={styles.codeText}>
                                 GET /api/public/v1/workouts{'\n'}
-                                X-API-Key: {'<anahtarın>'}
+                                X-API-Key: {msg('<anahtarın>')}
                             </Text>
                             {'\n\n'}
-                            Antrenman tarihi, süresi ve hacmi döner.
+                            {msg('Antrenman tarihi, süresi ve hacmi döner.')}
                         </Text>
                     </View>
                 </ScrollView>
@@ -332,13 +332,13 @@ export default function ConnectedAppsScreen() {
             >
                 <Pressable style={styles.modalOverlay} onPress={() => setShowGenerateModal(false)}>
                     <Pressable style={styles.modalCard} onPress={() => {}}>
-                        <Text style={styles.modalTitle}>Yeni anahtar</Text>
-                        <Text style={styles.modalSubtitle}>Bağlayacağın uygulamanın adını yaz.</Text>
+                        <Text style={styles.modalTitle}>{msg('Yeni anahtar')}</Text>
+                        <Text style={styles.modalSubtitle}>{msg('Bağlayacağın uygulamanın adını yaz.')}</Text>
 
                         <TextInput
                             value={keyName}
                             onChangeText={setKeyName}
-                            placeholder="Örn. Takvim"
+                            placeholder={msg('Örn. Takvim')}
                             placeholderTextColor={Colors.muted}
                             style={styles.modalInput}
                             autoFocus
@@ -356,7 +356,7 @@ export default function ConnectedAppsScreen() {
                                 style={[styles.modalBtn, styles.modalBtnCancel]}
                                 className="active:opacity-70"
                             >
-                                <Text style={styles.modalBtnCancelText}>Vazgeç</Text>
+                                <Text style={styles.modalBtnCancelText}>{msg('Vazgeç')}</Text>
                             </Pressable>
                             <Pressable
                                 onPress={handleGenerate}
@@ -371,7 +371,7 @@ export default function ConnectedAppsScreen() {
                                 {generating ? (
                                     <ActivityIndicator size="small" color="white" />
                                 ) : (
-                                    <Text style={styles.modalBtnGenerateText}>Oluştur</Text>
+                                    <Text style={styles.modalBtnGenerateText}>{msg('Oluştur')}</Text>
                                 )}
                             </Pressable>
                         </View>
@@ -396,7 +396,7 @@ export default function ConnectedAppsScreen() {
 
                         <Text style={styles.modalTitle}>{revealedKeyName}</Text>
                         <Text style={[styles.modalSubtitle, { marginBottom: 16 }]}>
-                            Kopyalamak için anahtara dokun. Panona erişen uygulamalar bu anahtarı görebilir.
+                            {msg('Kopyalamak için anahtara dokun. Panona erişen uygulamalar bu anahtarı görebilir.')}
                         </Text>
 
                         <Pressable onPress={handleCopy} style={styles.keyBox} className="active:opacity-80">
@@ -410,14 +410,14 @@ export default function ConnectedAppsScreen() {
                             />
                         </Pressable>
 
-                        {copied && <Text style={styles.copiedText}>Panoya kopyalandı</Text>}
+                        {copied && <Text style={styles.copiedText}>{msg('Panoya kopyalandı')}</Text>}
 
                         <Pressable
                             onPress={() => setRevealedKey(null)}
                             style={styles.doneBtn}
                             className="active:opacity-70"
                         >
-                            <Text style={styles.modalBtnGenerateText}>Tamam</Text>
+                            <Text style={styles.modalBtnGenerateText}>{msg('Tamam')}</Text>
                         </Pressable>
                     </View>
                 </Pressable>

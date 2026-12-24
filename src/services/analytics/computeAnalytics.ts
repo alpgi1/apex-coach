@@ -1,3 +1,4 @@
+import { msg, locale } from '../../i18n/language';
 import { ExerciseMetadata, MuscleGroup } from '../../types/exercise.types';
 import { Slug } from 'react-native-body-highlighter';
 import { WorkoutSession } from '../../types/workout.types';
@@ -17,8 +18,6 @@ export interface MuscleGroupPoint {
 
 /* ─────────────── helpers ─────────────── */
 
-const MONTH_NAMES = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-
 /** Returns the Monday 00:00 of the ISO week containing `date`. */
 function getMonday(date: Date): Date {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -29,7 +28,7 @@ function getMonday(date: Date): Date {
 }
 
 function formatMonday(d: Date): string {
-    return `${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
+    return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 /* ─────────────── Volume Trend ─────────────── */
@@ -137,13 +136,13 @@ export function computeWeeklyMuscleHeatmap(
 /* ─────────────── Muscle Group Split ─────────────── */
 
 const GROUP_LABELS: Record<MuscleGroup, string> = {
-    CHEST: 'Göğüs',
-    BACK: 'Sırt',
-    SHOULDERS: 'Omuz',
-    ARMS: 'Kol',
-    LEGS: 'Bacak',
-    CORE: 'Merkez',
-    FULL_BODY: 'Tüm vücut',
+    get CHEST() { return msg('Göğüs'); },
+    get BACK() { return msg('Sırt'); },
+    get SHOULDERS() { return msg('Omuz'); },
+    get ARMS() { return msg('Kol'); },
+    get LEGS() { return msg('Bacak'); },
+    get CORE() { return msg('Merkez'); },
+    get FULL_BODY() { return msg('Tüm vücut'); },
 };
 export type ExerciseTotals = { exerciseId: string; sets: number; volume: number };
 export function muscleDistribution(
@@ -188,6 +187,6 @@ export function planProgress(sessions: WorkoutSession[]) {
 export function progressLabel(sessions: WorkoutSession[]) {
     const p = planProgress(sessions);
     return p.planned
-        ? `${p.done}/${p.planned} planlı set tamamlandı` + (p.skipped ? ` · ${p.skipped} hareket atlandı` : '')
+        ? msg('$0/$1 planlı set tamamlandı', p.done, p.planned) + (p.skipped ? ' ' + msg('· $0 hareket atlandı', p.skipped) : '')
         : '';
 }

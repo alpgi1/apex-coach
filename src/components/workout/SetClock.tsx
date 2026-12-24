@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Colors as C } from '../../constants/theme';
@@ -12,12 +13,13 @@ interface Props {
     draft: Entry;
     cardio: boolean;
 }
-const fields = [
-    ['workSec', 'Çalışma (sn)'],
-    ['restSec', 'Ara (sn)'],
-    ['cycles', 'Tur'],
-] as const;
+
 export default function SetClock({ logId, set, draft, cardio }: Props) {
+    const fields = [
+        ['workSec', msg('Çalışma (sn)')],
+        ['restSec', msg('Ara (sn)')],
+        ['cycles', msg('Tur')],
+    ] as const;
     const [, redraw] = useState(0);
     const running = set.clockStarted != null;
     const c = readClock(set, draft, cardio, Date.now());
@@ -56,7 +58,7 @@ export default function SetClock({ logId, set, draft, cardio }: Props) {
                         <View key={key} style={{ flexGrow: 1, minWidth: 75 }}>
                             <Text style={styles.label}>{label}</Text>
                             <TextInput
-                                accessibilityLabel={'Aralık ' + label}
+                                accessibilityLabel={msg('Aralık') + ' ' + label}
                                 keyboardType="number-pad"
                                 style={styles.input}
                                 maxLength={4}
@@ -69,20 +71,20 @@ export default function SetClock({ logId, set, draft, cardio }: Props) {
             )}
             {plan && c.plan && (
                 <Text accessibilityLiveRegion="polite" style={styles.label}>
-                    {c.done ? 'Turlar tamamlandı' : (c.rest ? 'Ara' : 'Çalışma') + ' · ' + clock(c.remaining)} ·{' '}
-                    {c.round}/{c.plan.cycles} tur
+                    {c.done ? msg('Turlar tamamlandı') : (c.rest ? msg('Ara') : msg('Çalışma')) + ' · ' + clock(c.remaining)} ·{' '}
+                    {c.round}/{c.plan.cycles} {msg('tur')}
                 </Text>
             )}
             {c.pauseMs > 0 && (
-                <Text style={styles.label}>Toplam ara · {clock(Math.floor(c.pauseMs / 1000))}</Text>
+                <Text style={styles.label}>{msg('Toplam ara ·')} {clock(Math.floor(c.pauseMs / 1000))}</Text>
             )}
             {(c.invalid || c.clockJump) && (
                 <Text accessibilityRole="alert" style={styles.warning}>
                     {c.clockJump
-                        ? 'Cihaz saati değişti. Sayacı sıfırla.'
+                        ? msg('Cihaz saati değişti. Sayacı sıfırla.')
                         : plan
-                          ? '1–3600 saniye ve 2–100 tur gir.'
-                          : 'Süreyi kontrol et veya sayacı sıfırla.'}
+                          ? msg('1–3600 saniye ve 2–100 tur gir.')
+                          : msg('Süreyi kontrol et veya sayacı sıfırla.')}
                 </Text>
             )}
             <View style={styles.row}>
@@ -93,7 +95,7 @@ export default function SetClock({ logId, set, draft, cardio }: Props) {
                     style={styles.button}
                 >
                     <Text style={styles.text}>
-                        {c.done ? 'Tamamlandı' : running ? 'Duraklat' : c.at ? 'Sürdür' : 'Sayacı başlat'} ·{' '}
+                        {c.done ? msg('Tamamlandı') : running ? msg('Duraklat') : c.at ? msg('Sürdür') : msg('Sayacı başlat')} ·{' '}
                         {clock(c.elapsedSec)}
                     </Text>
                 </Pressable>
@@ -109,7 +111,7 @@ export default function SetClock({ logId, set, draft, cardio }: Props) {
                             })
                         }
                     >
-                        <Text style={styles.text}>{plan ? 'Serbest sayaç' : 'Aralıklar'}</Text>
+                        <Text style={styles.text}>{plan ? msg('Serbest sayaç') : msg('Aralıklar')}</Text>
                     </Pressable>
                 ) : (
                     (!running || c.clockJump || c.invalid) && (
@@ -118,7 +120,7 @@ export default function SetClock({ logId, set, draft, cardio }: Props) {
                             style={styles.button}
                             onPress={() => update(clearClock(set, draft))}
                         >
-                            <Text style={styles.text}>Sıfırla</Text>
+                            <Text style={styles.text}>{msg('Sıfırla')}</Text>
                         </Pressable>
                     )
                 )}

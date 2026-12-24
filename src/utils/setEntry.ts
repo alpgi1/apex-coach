@@ -1,3 +1,4 @@
+import { countLabel, msg, decimalSeparator } from '../i18n/language.ts';
 import type { ExerciseMetadata } from '../types/exercise.types';
 
 // Only simultaneous, two-dumbbell variants. Equipment alone is ambiguous.
@@ -30,7 +31,7 @@ export function convertLoad(text: string, toPerHand: boolean, unit: Unit = 'KG')
     if (!text.trim()) return '';
     const amount = parseNumber(text, !toPerHand, unit);
     if (amount == null) return null;
-    return String(Number((amount * (toPerHand ? 0.5 : 2)).toFixed(6))).replace('.', ',');
+    return String(Number((amount * (toPerHand ? 0.5 : 2)).toFixed(6))).replace('.', decimalSeparator());
 }
 
 function parseNumber(text: string, perHand: boolean, unit: Unit = 'KG') {
@@ -93,7 +94,7 @@ export const alternating = (ex: string | ExerciseMetadata | undefined) => {
     return ['Dumbbell Curl', 'Hammer Curl', 'Cross Body Hammer Curl', 'Incline Dumbbell Curl'].includes(name);
 };
 export function displayLoad(kg: number, unit: Unit = 'KG', digits = 3) {
-    return String(Number((kg / (unit === 'KG' ? 1 : 0.45359237)).toFixed(digits))).replace('.', ',');
+    return String(Number((kg / (unit === 'KG' ? 1 : 0.45359237)).toFixed(digits))).replace('.', decimalSeparator());
 }
 export function activeSeconds(elapsedMs: number, pausedMs: number) {
     return Math.max(0, Math.floor((elapsedMs - pausedMs) / 1000));
@@ -168,10 +169,10 @@ export function measurementSummary(set: WorkoutSet, unit: Unit = set.metric?.uni
         const p = pace(m.durationSec, m.distanceM);
         return [
             clock(m.durationSec),
-            m.distanceM ? String(m.distanceM / 1000).replace('.', ',') + ' km' : '',
+            m.distanceM ? String(m.distanceM / 1000).replace('.', decimalSeparator()) + ' km' : '',
             p ? clock(p) + ' /km' : '',
-            m.rounds ? m.rounds + ' tur' : '',
-            paused ? clock(Math.floor(paused / 1000)) + ' ara' : '',
+            m.rounds ? countLabel(m.rounds, 'tur') : '',
+            paused ? clock(Math.floor(paused / 1000)) + ' ' + msg('ara') : '',
         ]
             .filter(Boolean)
             .join(' · ');
@@ -181,8 +182,8 @@ export function measurementSummary(set: WorkoutSet, unit: Unit = set.metric?.uni
         const label = unit === 'KG' ? 'kg' : 'lb';
         return (
             load(set.weightKg) +
-            ' toplam × ' +
-            String(distance).replace('.', ',') +
+            ' ' + msg('toplam ×') + ' ' +
+            String(distance).replace('.', decimalSeparator()) +
             ' m · ' +
             displayLoad(set.weightKg * distance, unit, 2) +
             ' ' +
@@ -190,13 +191,13 @@ export function measurementSummary(set: WorkoutSet, unit: Unit = set.metric?.uni
             '·m'
         );
     }
-    const reps = m?.leftReps != null ? m.leftReps + ' sol / ' + m.rightReps + ' sağ' : set.reps + ' tekrar';
-    if (m?.assistanceKg) return load(m.assistanceKg) + ' destek · ' + reps;
+    const reps = m?.leftReps != null ? m.leftReps + ' ' + msg('sol /') + ' ' + m.rightReps + ' ' + msg('sağ') : countLabel(set.reps, 'tekrar');
+    if (m?.assistanceKg) return load(m.assistanceKg) + ' ' + msg('destek ·') + ' ' + reps;
     if (!set.weightKg) return reps;
     return (
         (m?.loadMode === 'perHand'
             ? (convertLoad(displayLoad(set.weightKg, unit), true, unit) ??
-                  displayLoad(set.weightKg / 2, unit)) + (unit === 'KG' ? ' kg/el' : ' lb/el')
+                  displayLoad(set.weightKg / 2, unit)) + (unit === 'KG' ? ' ' + msg('kg/el') : ' ' + msg('lb/el'))
             : (m?.kind === 'body' ? '+' : '') + load(set.weightKg)) +
         ' · ' +
         reps
@@ -211,13 +212,13 @@ export function activitySummary(workout: WorkoutSession, unit: Unit) {
             workout.volumeKg ? displayLoad(workout.volumeKg, unit, 1) + (unit === 'LBS' ? ' lb' : ' kg') : '',
             seconds ? clock(seconds) : '',
             m >= 1000
-                ? String(Number((m / 1000).toFixed(3))).replace('.', ',') + ' km'
+                ? String(Number((m / 1000).toFixed(3))).replace('.', decimalSeparator()) + ' km'
                 : m
-                  ? String(Number(m.toFixed(3))).replace('.', ',') + ' m'
+                  ? String(Number(m.toFixed(3))).replace('.', decimalSeparator()) + ' m'
                   : '',
         ]
             .filter(Boolean)
-            .join(' · ') || sets.reduce((r, s) => r + s.reps, 0) + ' tekrar'
+            .join(' · ') || sets.reduce((r, s) => r + s.reps, 0) + ' ' + msg('tekrar')
     );
 }
 
@@ -232,14 +233,14 @@ export function activityMetrics(session: WorkoutSession | null, elapsed: number,
     const onlyTime = all.length > 0 && all.every((s) => s.metric?.durationSec);
     const duration = onlyTime ? seconds : Math.max(seconds, elapsed);
     const distance =
-        metres >= 1000 ? String(Number((metres / 1000).toFixed(3))).replace('.', ',') + ' km' : metres + ' m';
+        metres >= 1000 ? String(Number((metres / 1000).toFixed(3))).replace('.', decimalSeparator()) + ' km' : metres + ' m';
     const [label, value] = volume
-        ? ['Hacim', displayLoad(volume, unit, 1) + (unit === 'KG' ? ' kg' : ' lb')]
+        ? [msg('Hacim'), displayLoad(volume, unit, 1) + (unit === 'KG' ? ' kg' : ' lb')]
         : metres
-          ? ['Mesafe', distance]
+          ? [msg('Mesafe'), distance]
           : onlyTime
-            ? ['Tur', String(all.reduce((n, s) => n + (s.metric?.rounds ?? 1), 0))]
-            : ['Tekrar', String(reps)];
+            ? [msg('Tur'), String(all.reduce((n, s) => n + (s.metric?.rounds ?? 1), 0))]
+            : [msg('Tekrar'), String(reps)];
     return { duration, label, value, onlyTime };
 }
 
@@ -264,24 +265,24 @@ export function targetSummary(
                   t.previousEquipment && t.replacementEquipment
                       ? t.previousEquipment + ' → ' + t.replacementEquipment
                       : '',
-                  'İlk plan · ' + t.replacedExerciseName,
+                  msg('İlk plan ·') + ' ' + t.replacedExerciseName,
               ]
                   .filter(Boolean)
                   .join(' · ')
-            : 'Plan',
-        t.targetSets + (type === 'cardio' ? ' etap' : ' set') + reps,
+            : msg('Plan'),
+        countLabel(t.targetSets, type === 'cardio' ? 'etap' : 'set') + reps,
         t.targetWeightKg
             ? displayLoad(t.targetWeightKg, unit) +
               (unit === 'KG' ? ' kg' : ' lb') +
-              (type === 'assisted' ? ' destek' : type === 'body' ? ' ek yük' : ' toplam')
+              (type === 'assisted' ? ' ' + msg('destek') : type === 'body' ? ' ' + msg('ek yük') : ' ' + msg('toplam'))
             : '',
         t.targetDurationSec ? clock(t.targetDurationSec) : '',
         t.targetDistanceM ? t.targetDistanceM + ' m' : '',
         t.targetRpe ? 'RPE ' + t.targetRpe : '',
-        t.restTargetSeconds ? t.restTargetSeconds + ' sn ara' : '',
+        t.restTargetSeconds ? t.restTargetSeconds + ' ' + msg('sn ara') : '',
         t.skipReason &&
         log.sets.filter((row) => row.isCompleted && row.setType === 'WORKING').length < t.targetSets
-            ? 'Eksik set · ' + t.skipReason
+            ? msg('Eksik set ·') + ' ' + t.skipReason
             : '',
     ]
         .filter(Boolean)
@@ -309,7 +310,7 @@ export function replacePlannedExercise(
     const target = {
         ...log.target,
         replacedExerciseName: original ? undefined : (log.target.replacedExerciseName ?? exercise.name),
-        replacementReason: original ? undefined : 'Ekipman dolu',
+        replacementReason: original ? undefined : msg('Ekipman dolu'),
         previousEquipment: original ? undefined : (log.target.previousEquipment ?? sourceLabel),
         replacementEquipment: original ? undefined : destLabel,
     };

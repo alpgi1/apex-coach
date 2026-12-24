@@ -1,3 +1,6 @@
+import { msg } from '../../src/i18n/language';
+import LanguagePicker from '../../src/components/LanguagePicker';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { Colors } from '../../src/constants/theme';
 import { Link } from 'expo-router';
 import { useState } from 'react';
@@ -18,19 +21,20 @@ import AnimatedBackground from '../../src/components/layout/AnimatedBackground';
 import { useAuthStore } from '../../src/store/authStore';
 
 export default function LoginScreen() {
+    useLanguage();
     const { signIn, isLoading } = useAuthStore();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
     const handleLogin = async () => {
         if (!email.trim() || !password) {
-            Alert.alert('Kontrol et', 'E-posta ve parola gerekli.');
+            Alert.alert(msg('Kontrol et'), msg('E-posta ve parola gerekli.'));
             return;
         }
         try {
             await signIn(email.trim(), password);
         } catch {
-            Alert.alert('Giriş yapılamadı', 'E-postanı, parolanı ve bağlantını kontrol et.');
+            Alert.alert(msg('Giriş yapılamadı'), msg('E-postanı, parolanı ve bağlantını kontrol et.'));
         }
     };
 
@@ -50,14 +54,15 @@ export default function LoginScreen() {
                         {/* Header */}
                         <View style={styles.header}>
                             <Text style={styles.logo}>APEX</Text>
-                            <Text style={styles.tagline}>Antrenmanlarını takip et</Text>
+                            <Text style={styles.tagline}>{msg('Antrenmanlarını takip et')}</Text>
                         </View>
 
                         {/* Card */}
                         <View style={styles.card}>
-                            <Text style={styles.cardTitle}>Giriş yap</Text>
+                            <LanguagePicker />
+                            <Text style={styles.cardTitle}>{msg('Giriş yap')}</Text>
 
-                            <Text style={styles.label}>E-posta</Text>
+                            <Text style={styles.label}>{msg('E-posta')}</Text>
                             <TextInput
                                 value={email}
                                 onChangeText={setEmail}
@@ -69,7 +74,7 @@ export default function LoginScreen() {
                                 style={styles.input}
                             />
 
-                            <Text style={styles.label}>Parola</Text>
+                            <Text style={styles.label}>{msg('Parola')}</Text>
                             <TextInput
                                 value={password}
                                 onChangeText={setPassword}
@@ -86,15 +91,15 @@ export default function LoginScreen() {
                                 style={[styles.button, isLoading && styles.buttonDisabled]}
                             >
                                 <Text style={styles.buttonText}>
-                                    {isLoading ? 'Giriş yapılıyor…' : 'Giriş yap'}
+                                    {isLoading ? msg('Giriş yapılıyor…') : msg('Giriş yap')}
                                 </Text>
                             </TouchableOpacity>
 
                             <View style={styles.footer}>
-                                <Text style={styles.footerText}>Hesabın yok mu? </Text>
+                                <Text style={styles.footerText}>{msg('Hesabın yok mu?')} </Text>
                                 <Link href={'/(auth)/signup' as any} asChild>
                                     <Pressable>
-                                        <Text style={styles.footerLink}>Kayıt ol</Text>
+                                        <Text style={styles.footerLink}>{msg('Kayıt ol')}</Text>
                                     </Pressable>
                                 </Link>
                             </View>

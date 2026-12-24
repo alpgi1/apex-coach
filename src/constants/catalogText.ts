@@ -1,3 +1,4 @@
+import { getLanguage } from '../i18n/language';
 import type { EquipmentType, LoadPattern, MuscleGroup, SpecificMuscle } from '../types/exercise.types';
 import type { MeasureKind } from '../types/workout.types';
 
@@ -236,7 +237,7 @@ const en = {
 } satisfies typeof tr;
 
 export const catalogResources = { tr, en };
-export const catalogText = catalogResources.tr;
+export const catalogText = () => catalogResources[getLanguage()];
 
 // useCatalog supplies Turkish filter IDs. Keep those identifiers separate from screen copy.
 export function emptyReason(filter: string | null) {
@@ -255,7 +256,8 @@ export function emptyReason(filter: string | null) {
 }
 
 export function muscleName(key: string) {
-    return Object.prototype.hasOwnProperty.call(catalogText.muscles, key)
-        ? catalogText.muscles[key as SpecificMuscle]
+    const { muscles } = catalogText();
+    return Object.prototype.hasOwnProperty.call(muscles, key)
+        ? muscles[key as SpecificMuscle]
         : key.replace(/_/g, ' ');
 }

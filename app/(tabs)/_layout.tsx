@@ -1,18 +1,20 @@
+import { msg } from '../../src/i18n/language';
+import { useLanguage } from '../../src/i18n/useLanguage';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../src/constants/theme';
 
-const tabs = [
-    ['index', 'Bugün', 'home-outline'],
-    ['workout', 'Antrenman', 'barbell-outline'],
-    ['coach', 'Koç', 'sparkles-outline'],
-    ['analyse', 'Gelişim', 'stats-chart-outline'],
-    ['profile', 'Profil', 'person-outline'],
-] as const;
-
 export default function TabLayout() {
+    useLanguage();
+    const tabs = [
+        ['index', msg('Bugün'), 'home-outline'],
+        ['workout', msg('Antrenman'), 'barbell-outline'],
+        ['coach', msg('Koç'), 'sparkles-outline'],
+        ['analyse', msg('Gelişim'), 'stats-chart-outline'],
+        ['profile', msg('Profil'), 'person-outline'],
+    ] as const;
     const { width, fontScale } = useWindowDimensions();
     const large = fontScale > 1.2;
     const { bottom } = useSafeAreaInsets();
@@ -44,9 +46,9 @@ export default function TabLayout() {
                         tabBarAccessibilityLabel: title,
                         tabBarLabel:
                             large && width < 360 && name === 'analyse'
-                                ? 'Veri'
+                                ? msg('Veri')
                                 : name === 'workout' && (width < 360 || large)
-                                  ? 'Çalış'
+                                  ? msg('Çalış')
                                   : title,
                         tabBarIcon: ({ focused, color }) => (
                             <View style={{ alignItems: 'center' }}>

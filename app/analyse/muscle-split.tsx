@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n/language';
 import { muscleName } from '../../src/constants/catalogText';
 import { useUserStore } from '../../src/store/userStore';
 import { Colors } from '../../src/constants/theme';
@@ -19,7 +20,7 @@ import { formatVolume } from '../../src/utils/formatters';
 export default function MuscleSplitScreen() {
     const unit = useUserStore((s) => s.weightUnit);
     const [mode, setMode] = useState<'sets' | 'volume'>('sets');
-    const label = mode === 'sets' ? 'set' : unit === 'KG' ? 'kg' : 'lb';
+    const label = mode === 'sets' ? msg('set') : unit === 'KG' ? 'kg' : 'lb';
     const router = useRouter();
     const [history, setHistory] = useState<ExerciseTotals[]>([]);
     const [exerciseMap, setExerciseMap] = useState<Map<string, ExerciseMetadata>>(new Map());
@@ -73,14 +74,14 @@ export default function MuscleSplitScreen() {
                 <View className="flex-row items-center px-4 pt-3 pb-4">
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Geri dön"
+                        accessibilityLabel={msg('Geri dön')}
                         hitSlop={6}
                         onPress={() => router.back()}
                         className="w-10 h-10 items-center justify-center rounded-full bg-surface active:opacity-70 mr-3"
                     >
                         <Ionicons name="chevron-back" size={20} color={Colors.ink} />
                     </Pressable>
-                    <Text className="text-ink text-xl font-outfit-bold">Kas dağılımı</Text>
+                    <Text className="text-ink text-xl font-outfit-bold">{msg('Kas dağılımı')}</Text>
                 </View>
 
                 <ScrollView
@@ -103,14 +104,13 @@ export default function MuscleSplitScreen() {
                                     onPress={() => setMode(key)}
                                 >
                                     <Text style={{ color: key === mode ? Colors.canvas : Colors.ink }}>
-                                        {key === 'sets' ? 'Set sayısı' : 'Dış yük hacmi'}
+                                        {key === 'sets' ? msg('Set sayısı') : msg('Dış yük hacmi')}
                                     </Text>
                                 </Pressable>
                             ))}
                         </View>
                         <Text className="text-muted text-sm mb-4">
-                            Tüm geçmiş · Çalışma ve düşürme setleri. Her set yalnızca birincil kas grubuna
-                            yazılır.
+                            {msg('Tüm geçmiş · Çalışma ve düşürme setleri. Her set yalnızca birincil kas grubuna yazılır.')}
                         </Text>
                         {error ? (
                             <Pressable
@@ -118,7 +118,7 @@ export default function MuscleSplitScreen() {
                                 className="p-4"
                                 onPress={() => setRetry((x) => x + 1)}
                             >
-                                <Text className="text-brand">Veri okunamadı · Tekrar dene</Text>
+                                <Text className="text-brand">{msg('Veri okunamadı · Tekrar dene')}</Text>
                             </Pressable>
                         ) : isLoading ? (
                             <ActivityIndicator color={Colors.brand} />
@@ -130,7 +130,7 @@ export default function MuscleSplitScreen() {
 
                                 {/* Ranked breakdown */}
                                 <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-3 px-1">
-                                    Birincil kas grupları
+                                    {msg('Birincil kas grupları')}
                                 </Text>
                                 <View className="rounded-2xl border border-line bg-surface overflow-hidden">
                                     {ranked.map((g, idx) => (
@@ -143,7 +143,7 @@ export default function MuscleSplitScreen() {
                                                     {idx === 0 && totalVolume > 0 && (
                                                         <View className="bg-tint rounded-full px-2 py-0.5 mr-1">
                                                             <Text className="text-brand text-[10px] font-outfit-semibold">
-                                                                En çok
+                                                                {msg('En çok')}
                                                             </Text>
                                                         </View>
                                                     )}
@@ -182,11 +182,11 @@ export default function MuscleSplitScreen() {
                                         </View>
                                     ))}
                                 </View>
-                                <Text className="text-ink font-outfit-semibold mt-4 mb-2">İkincil kaslar</Text>
+                                <Text className="text-ink font-outfit-semibold mt-4 mb-2">{msg('İkincil kaslar')}</Text>
                                 <Text className="text-muted text-sm">
                                     {secondary.length
                                         ? secondary.map(muscleName).join(' · ')
-                                        : 'Bu seçim için ek kas bilgisi yok.'}
+                                        : msg('Bu seçim için ek kas bilgisi yok.')}
                                 </Text>
                             </>
                         )}

@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n/language';
 import { progressLabel } from '../../src/services/analytics/computeAnalytics';
 import {
     targetSummary,
@@ -101,7 +102,7 @@ export default function SessionDetailScreen() {
         return (
             <SafeAreaView className="flex-1 bg-surface justify-center items-center">
                 <ActivityIndicator size="large" color={Colors.brand} />
-                <Text className="text-muted text-sm mt-3">Antrenman yükleniyor…</Text>
+                <Text className="text-muted text-sm mt-3">{msg('Antrenman yükleniyor…')}</Text>
             </SafeAreaView>
         );
     }
@@ -111,12 +112,12 @@ export default function SessionDetailScreen() {
         return (
             <SafeAreaView className="flex-1 bg-surface justify-center items-center px-6">
                 <Ionicons name="alert-circle-outline" size={64} color={Colors.muted} />
-                <Text className="text-ink text-xl font-bold mt-4 text-center">Antrenman bulunamadı</Text>
+                <Text className="text-ink text-xl font-bold mt-4 text-center">{msg('Antrenman bulunamadı')}</Text>
                 <Pressable
                     onPress={() => router.back()}
                     className="mt-6 bg-brand rounded-full px-8 py-3 active:opacity-80"
                 >
-                    <Text className="text-white font-bold text-base">Geri dön</Text>
+                    <Text className="text-white font-bold text-base">{msg('Geri dön')}</Text>
                 </Pressable>
             </SafeAreaView>
         );
@@ -179,19 +180,19 @@ export default function SessionDetailScreen() {
                     <View className="flex-row">
                         <StatBox
                             icon="barbell-outline"
-                            label="Çalışma"
+                            label={msg('Çalışma')}
                             value={activitySummary(session, unit)}
                         />
                         <View className="w-px bg-line" />
                         <StatBox
                             icon="speedometer-outline"
-                            label="Ort. RPE"
+                            label={msg('Ort. RPE')}
                             value={session.averageRPE !== null ? String(session.averageRPE) : '-'}
                         />
                         <View className="w-px bg-line" />
                         <StatBox
                             icon="layers-outline"
-                            label="Toplam set"
+                            label={msg('Toplam set')}
                             value={String(countTotalSets(session))}
                         />
                     </View>
@@ -204,9 +205,9 @@ export default function SessionDetailScreen() {
                 {session.skipped?.map((t, i) => (
                     <View key={t.id ?? i} className="rounded-xl bg-surface p-3 mb-2">
                         <Text className="text-ink">
-                            {exerciseNames[t.exerciseId] ?? 'Arşivlenmiş hareket'} · {t.targetSets} set atlandı
+                            {exerciseNames[t.exerciseId] ?? msg('Arşivlenmiş hareket')} · {t.targetSets} {msg('set atlandı')}
                         </Text>
-                        <Text className="text-muted mt-1">{t.skipReason || 'Neden girilmedi'}</Text>
+                        <Text className="text-muted mt-1">{t.skipReason || msg('Neden girilmedi')}</Text>
                     </View>
                 ))}
                 {session.logs.map((log) => (
@@ -218,7 +219,7 @@ export default function SessionDetailScreen() {
                                 style={{ width: 50, height: 50, borderRadius: 14 }}
                             />
                             <Text className="text-ink font-outfit-semibold text-base flex-1">
-                                {exerciseNames[log.exerciseId] ?? 'Hareket'}
+                                {exerciseNames[log.exerciseId] ?? msg('Hareket')}
                             </Text>
                         </View>
 
@@ -229,7 +230,7 @@ export default function SessionDetailScreen() {
                         {/* Set table header */}
                         <View className="flex-row mb-1.5 px-1">
                             <Text className="text-muted text-xs font-semibold w-10">SET</Text>
-                            <Text className="text-muted text-xs font-semibold flex-1 text-center">ÖLÇÜM</Text>
+                            <Text className="text-muted text-xs font-semibold flex-1 text-center">{msg('ÖLÇÜM')}</Text>
                             <Text className="text-muted text-xs font-semibold w-12 text-center">RPE</Text>
                         </View>
 

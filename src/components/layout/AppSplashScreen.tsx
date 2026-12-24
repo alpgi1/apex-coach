@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { Colors } from '../../constants/theme';
 import { useEffect, useRef } from 'react';
 import { Animated, Image, Pressable, StyleSheet, Text } from 'react-native';
@@ -65,7 +66,7 @@ export default function AppSplashScreen({ onPress }: Props) {
                     resizeMode="contain"
                 />
                 <Text style={styles.title}>Apex Coach</Text>
-                <Text style={styles.tagline}>Train Smarter</Text>
+                <Text style={styles.tagline}>{msg('Daha akıllı antrenman yap')}</Text>
             </Animated.View>
 
             <Animated.View style={[styles.dots, { opacity: fadeIn }]}>

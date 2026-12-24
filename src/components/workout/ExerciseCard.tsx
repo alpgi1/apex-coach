@@ -1,3 +1,4 @@
+import { msg, locale } from '../../i18n/language';
 import { AdviceDetails } from '../AdviceDetails';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -95,7 +96,7 @@ export default function ExerciseCard({
             );
             setChoices(original ? [original, ...matches.slice(0, 5)] : matches.slice(0, 5));
         } catch {
-            setError('Alternatifler yüklenemedi.');
+            setError(msg('Alternatifler yüklenemedi.'));
         }
     };
     const swap = (next: ExerciseMetadata) => {
@@ -118,44 +119,44 @@ export default function ExerciseCard({
         timed = kind === 'timed',
         carry = kind === 'carry',
         assisted = kind === 'assisted';
-    const name = exercise?.name ?? 'Hareket';
+    const name = exercise?.name ?? msg('Hareket');
     const first = log.sets.find((s) => !s.isCompleted);
     const done = log.sets.filter((s) => s.isCompleted).length;
 
     const sides = sideSpecific(exercise);
     const label = unit === 'KG' ? 'kg' : 'lb';
     const weightLabel = assisted
-        ? 'Destek ' + label
+        ? msg('Destek') + ' ' + label
         : bodyweight
           ? '+ ' + label
           : perHand
-            ? label + ' / el'
+            ? label + ' / ' + msg('el')
             : label;
     const fields: [keyof Entry, string][] = cardio
         ? [
-              ['minutes', 'dk'],
-              ['seconds', 'sn'],
+              ['minutes', msg('dk')],
+              ['seconds', msg('sn')],
               ['distance', 'km'],
           ]
         : timed
           ? [
-                ['seconds', 'Saniye'],
-                ['rounds', 'Tur'],
+                ['seconds', msg('Saniye')],
+                ['rounds', msg('Tur')],
             ]
           : carry
             ? [
                   ['weight', weightLabel],
-                  ['distance', 'Metre'],
+                  ['distance', msg('Metre')],
               ]
             : sides
               ? [
                     ['weight', weightLabel],
-                    ['reps', 'Sol'],
-                    ['right', 'Sağ'],
+                    ['reps', msg('Sol')],
+                    ['right', msg('Sağ')],
                 ]
               : [
                     ['weight', weightLabel],
-                    ['reps', alternating(exercise) ? 'Toplam' : 'Tekrar'],
+                    ['reps', alternating(exercise) ? msg('Toplam') : msg('Tekrar')],
                 ];
     const clockSet = log.sets.find((s) => s.clockStarted != null) ?? first;
     const lastTap = useRef({ id: '', time: 0 });
@@ -171,7 +172,7 @@ export default function ExerciseCard({
         if (
             converted.some((v) => v === null || Number(v.replace(',', '.')) > (unit === 'KG' ? 500 : 1102.311))
         ) {
-            setError('Önce ağırlık girişini kontrol et.');
+            setError(msg('Önce ağırlık girişini kontrol et.'));
             return;
         }
         useWorkoutStore.getState().replaceLog({
@@ -194,30 +195,31 @@ export default function ExerciseCard({
         if (!set.isCompleted) {
             const draft = getDraft(set);
             if (set.clockStarted) {
-                setError('Süreyi duraklatıp tekrar kaydet.');
+                setError(msg('Süreyi duraklatıp tekrar kaydet.'));
                 return;
             }
             const values = parseMeasuredSet(draft, exercise, perHand, unit);
             if (!values) {
                 setError(
                     !exercise
-                        ? 'Hareket bilgisi yüklenemedi.'
+                        ? msg('Hareket bilgisi yüklenemedi.')
                         : cardio
-                          ? 'Aktif süre gir. Saniye 0–59, mesafe isteğe bağlı.'
+                          ? msg('Aktif süre gir. Saniye 0–59, mesafe isteğe bağlı.')
                           : timed
-                            ? 'Toplam saniye gir. Tur sayısı isteğe bağlı.'
+                            ? msg('Toplam saniye gir. Tur sayısı isteğe bağlı.')
                             : carry
-                              ? 'Yükü ve mesafeyi gir.'
+                              ? msg('Yükü ve mesafeyi gir.')
                               : sides
-                                ? 'Her iki tarafın tekrarını ve yükü kontrol et.'
+                                ? msg('Her iki tarafın tekrarını ve yükü kontrol et.')
                                 : assisted
-                                  ? 'Destek miktarı ve 1–100 tekrar gir.'
-                                  : '1–100 tam tekrar gir. ' +
+                                  ? msg('Destek miktarı ve 1–100 tekrar gir.')
+                                  : msg('1–100 tam tekrar gir.') + ' ' +
                                     (bodyweight
-                                        ? 'Ek yük boş kalabilir.'
-                                        : 'Toplam yük 0’dan büyük ve en fazla ' +
-                                          (unit === 'KG' ? '500 kg' : '1102,311 lb') +
-                                          ' olmalı.'),
+                                        ? msg('Ek yük boş kalabilir.')
+                                        : msg(
+                                              'Toplam yük 0’dan büyük ve en fazla $0 olmalı.',
+                                              unit === 'KG' ? '500 kg' : msg('1102,311 lb'),
+                                          )),
                 );
                 return;
             }
@@ -235,7 +237,7 @@ export default function ExerciseCard({
             <View style={styles.row}>
                 <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={name + ' hareketini daralt'}
+                    accessibilityLabel={msg('$0 hareketini daralt', name)}
                     onPress={onCollapse}
                     style={styles.header}
                 >
@@ -255,7 +257,7 @@ export default function ExerciseCard({
                 </Pressable>
                 <Pressable
                     onPress={() => onRemoveLog(log.id)}
-                    accessibilityLabel="Hareketi kaldır"
+                    accessibilityLabel={msg('Hareketi kaldır')}
                     accessibilityRole="button"
                     style={styles.icon}
                 >
@@ -264,7 +266,7 @@ export default function ExerciseCard({
             </View>
             {log.target && (
                 <Text style={styles.help}>
-                    {targetSummary(log, unit, kind)} · {worked}/{log.target.targetSets} tamamlandı
+                    {targetSummary(log, unit, kind)} · {worked}/{log.target.targetSets} {msg('tamamlandı')}
                 </Text>
             )}
             {pristine && (
@@ -275,7 +277,7 @@ export default function ExerciseCard({
                     style={{ minHeight: 48, justifyContent: 'center' }}
                 >
                     <Text style={styles.link}>
-                        {choices ? 'Alternatifleri kapat' : 'Ekipman dolu mu? Alternatif seç'}
+                        {choices ? msg('Alternatifleri kapat') : msg('Ekipman dolu mu? Alternatif seç')}
                     </Text>
                 </Pressable>
             )}
@@ -283,8 +285,8 @@ export default function ExerciseCard({
                 <View style={{ gap: 5 }}>
                     <Text style={styles.help}>
                         {choices.length
-                            ? 'Aynı kas grubundan bir hareket seç. Yalnız bu seansta değişir. Yeni ağırlığı kendin gir.'
-                            : 'Bu hareket için farklı ekipman bulunamadı.'}
+                            ? msg('Aynı kas grubundan bir hareket seç. Yalnız bu seansta değişir. Yeni ağırlığı kendin gir.')
+                            : msg('Bu hareket için farklı ekipman bulunamadı.')}
                     </Text>
                     {choices.map((next) => (
                         <Pressable
@@ -300,7 +302,7 @@ export default function ExerciseCard({
                             }}
                         >
                             <Text style={styles.link}>
-                                {next.id === log.target?.exerciseId ? 'İlk harekete dön · ' : ''}
+                                {next.id === log.target?.exerciseId ? msg('İlk harekete dön ·') + ' ' : ''}
                                 {next.name} · {exerciseLabel(next.equipment)}
                             </Text>
                         </Pressable>
@@ -312,19 +314,19 @@ export default function ExerciseCard({
                 exercise?.equipment === 'CABLE' ||
                 exercise?.equipment === 'SMITH_MACHINE') && (
                 <View style={{ marginTop: 10, gap: 5 }}>
-                    <Text style={styles.label}>İstasyon veya parkur adı (isteğe bağlı)</Text>
+                    <Text style={styles.label}>{msg('İstasyon veya parkur adı (isteğe bağlı)')}</Text>
                     <TextInput
-                        accessibilityLabel="İstasyon veya parkur adı"
+                        accessibilityLabel={msg('İstasyon veya parkur adı')}
                         maxLength={40}
                         autoCorrect={false}
-                        placeholder={cardio ? 'Örn. Dış parkur veya bant 2' : 'Örn. Salon A · Makine 3'}
+                        placeholder={cardio ? msg('Örn. Dış parkur veya bant 2') : msg('Örn. Salon A · Makine 3')}
                         placeholderTextColor={C.muted}
                         style={styles.input}
                         value={log.station ?? ''}
                         onChangeText={(station) => useWorkoutStore.getState().setStation(log.id, station)}
                     />
                     <Text style={styles.label}>
-                        Aynı yerdeki setleri karşılaştırmak için aynı etiketi kullan.
+                        {msg('Aynı yerdeki setleri karşılaştırmak için aynı etiketi kullan.')}
                     </Text>
                 </View>
             )}
@@ -336,14 +338,14 @@ export default function ExerciseCard({
             )}
             {cardio && (
                 <Text style={styles.help}>
-                    Aktif süreyi gir veya sayaç kullan. Mesafe eklersen tempo hesaplanır.
+                    {msg('Aktif süreyi gir veya sayaç kullan. Mesafe eklersen tempo hesaplanır.')}
                 </Text>
             )}
             {alternating(exercise) && (
-                <Text style={styles.help}>Dönüşümlü · Tek dambıl yükü ve iki kolun toplam tekrarı.</Text>
+                <Text style={styles.help}>{msg('Dönüşümlü · Tek dambıl yükü ve iki kolun toplam tekrarı.')}</Text>
             )}
-            {assisted && <Text style={styles.help}>Destek miktarı hacme eklenmez.</Text>}
-            {exercise?.equipment === 'BARBELL' && <Text style={styles.help}>Bar dahil toplam ağırlık.</Text>}
+            {assisted && <Text style={styles.help}>{msg('Destek miktarı hacme eklenmez.')}</Text>}
+            {exercise?.equipment === 'BARBELL' && <Text style={styles.help}>{msg('Bar dahil toplam ağırlık.')}</Text>}
             {(cardio || timed) && clockSet && (
                 <SetClock
                     key={clockSet.id}
@@ -364,7 +366,7 @@ export default function ExerciseCard({
                             style={[styles.choice, perHand === one && styles.chosen]}
                         >
                             <Text style={[styles.link, perHand === one && styles.white]}>
-                                {one ? 'El başına' : 'Toplam'}
+                                {one ? msg('El başına') : msg('Toplam')}
                             </Text>
                         </Pressable>
                     ))}
@@ -385,7 +387,7 @@ export default function ExerciseCard({
             {log.sets.map((s) => {
                 const d = getDraft(s);
                 const enabled = !s.isCompleted;
-                const tag = s.setType === 'WARMUP' ? 'I' : s.setType === 'DROP' ? 'A' : s.setNumber;
+                const tag = s.setType === 'WARMUP' ? msg('I') : s.setType === 'DROP' ? msg('A') : s.setNumber;
                 return (
                     <ReanimatedSwipeable
                         key={s.id}
@@ -410,7 +412,7 @@ export default function ExerciseCard({
                         >
                             <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel={s.setNumber + '. seti sil'}
+                                accessibilityLabel={msg('$0. seti sil', s.setNumber)}
                                 disabled={!enabled || log.sets.length <= 1 || s.clockStarted != null}
                                 onPress={() => removeSet(log.id, s.id)}
                                 style={[
@@ -421,9 +423,9 @@ export default function ExerciseCard({
                                 <Text
                                     accessibilityLabel={
                                         s.setType === 'WARMUP'
-                                            ? 'Isınma'
+                                            ? msg('Isınma')
                                             : s.setType === 'DROP'
-                                              ? 'Azalan yük'
+                                              ? msg('Azalan yük')
                                               : String(tag)
                                     }
                                     style={styles.label}
@@ -460,9 +462,8 @@ export default function ExerciseCard({
                                             !(s.intervalPlan && key === 'rounds')
                                         }
                                         accessibilityLabel={
-                                            s.setNumber +
-                                            '. set ' +
-                                            (key === 'weight' ? 'ağırlık' : title.toLocaleLowerCase('tr-TR'))
+                                            msg('$0. set', s.setNumber) + ' ' +
+                                            (key === 'weight' ? msg('ağırlık') : title.toLocaleLowerCase(locale()))
                                         }
                                         placeholder={key === 'weight' ? (bodyweight ? '0' : label) : '—'}
                                         placeholderTextColor={C.muted}
@@ -491,7 +492,7 @@ export default function ExerciseCard({
                                 accessibilityRole="checkbox"
                                 accessibilityState={{ checked: s.isCompleted }}
                                 aria-checked={s.isCompleted}
-                                accessibilityLabel={s.setNumber + '. set ' + (enabled ? 'kaydet' : 'geri al')}
+                                accessibilityLabel={msg('$0. set', s.setNumber) + ' ' + (enabled ? msg('kaydet') : msg('geri al'))}
                                 onPress={() => toggle(s)}
                                 style={styles.icon}
                             >
@@ -508,13 +509,13 @@ export default function ExerciseCard({
                     </ReanimatedSwipeable>
                 );
             })}
-            {pair && <Text style={styles.help}>İki dambıl · Hacim toplam yükle hesaplanır.</Text>}
-            {bodyweight && <Text style={styles.help}>Ek ağırlık isteğe bağlı.</Text>}
+            {pair && <Text style={styles.help}>{msg('İki dambıl · Hacim toplam yükle hesaplanır.')}</Text>}
+            {bodyweight && <Text style={styles.help}>{msg('Ek ağırlık isteğe bağlı.')}</Text>}
             {log.target && worked < log.target.targetSets && (
                 <TextInput
-                    accessibilityLabel="Eksik set nedeni"
+                    accessibilityLabel={msg('Eksik set nedeni')}
                     maxLength={140}
-                    placeholder="Eksik set nedeni (isteğe bağlı)"
+                    placeholder={msg('Eksik set nedeni (isteğe bağlı)')}
                     placeholderTextColor={C.muted}
                     value={log.target.skipReason ?? ''}
                     style={[styles.input, { marginTop: 10 }]}
@@ -538,14 +539,14 @@ export default function ExerciseCard({
                             style={styles.action}
                             onPress={() => addWarmupSet(log.id)}
                         >
-                            <Text style={styles.link}>+ Isınma</Text>
+                            <Text style={styles.link}>{msg('+ Isınma')}</Text>
                         </Pressable>
                         <Pressable
                             accessibilityRole="button"
                             style={styles.action}
                             onPress={() => addDropSet(log.id)}
                         >
-                            <Text style={styles.link}>+ Azalan yük</Text>
+                            <Text style={styles.link}>{msg('+ Azalan yük')}</Text>
                         </Pressable>
                     </>
                 )}
@@ -554,7 +555,7 @@ export default function ExerciseCard({
                     style={[styles.action, styles.chosen]}
                     onPress={() => addEmptySets(log.id, 1)}
                 >
-                    <Text style={[styles.link, styles.white]}>{cardio ? '+ Etap' : '+ Set'}</Text>
+                    <Text style={[styles.link, styles.white]}>{cardio ? msg('+ Etap') : '+ Set'}</Text>
                 </Pressable>
             </View>
         </GestureHandlerRootView>

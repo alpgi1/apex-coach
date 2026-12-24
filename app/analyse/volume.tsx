@@ -1,3 +1,4 @@
+import { msg } from '../../src/i18n/language';
 import { useUserStore } from '../../src/store/userStore';
 import { Colors } from '../../src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -73,14 +74,14 @@ export default function VolumeScreen() {
                 <View className="flex-row items-center px-4 pt-3 pb-4">
                     <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel="Geri dön"
+                        accessibilityLabel={msg('Geri dön')}
                         hitSlop={6}
                         onPress={() => router.back()}
                         className="w-10 h-10 items-center justify-center rounded-full bg-surface active:opacity-70 mr-3"
                     >
                         <Ionicons name="chevron-back" size={20} color={Colors.ink} />
                     </Pressable>
-                    <Text className="text-ink text-xl font-outfit-bold">Haftalık hacim</Text>
+                    <Text className="text-ink text-xl font-outfit-bold">{msg('Haftalık hacim')}</Text>
                 </View>
 
                 <ScrollView
@@ -89,14 +90,14 @@ export default function VolumeScreen() {
                     showsVerticalScrollIndicator={false}
                 >
                     <View className="px-4">
-                        <Text className="text-muted text-sm mb-4">Son 8 haftada toplam hacim ({label})</Text>
+                        <Text className="text-muted text-sm mb-4">{msg('Son 8 haftada toplam hacim (')}{label})</Text>
                         {error ? (
                             <Pressable
                                 accessibilityRole="button"
                                 className="p-4"
                                 onPress={() => setRetry((x) => x + 1)}
                             >
-                                <Text className="text-brand">Veri okunamadı · Tekrar dene</Text>
+                                <Text className="text-brand">{msg('Veri okunamadı · Tekrar dene')}</Text>
                             </Pressable>
                         ) : isLoading ? (
                             <ActivityIndicator color={Colors.brand} />
@@ -110,7 +111,7 @@ export default function VolumeScreen() {
                                 <View className="flex-row gap-3 mb-3">
                                     <View className="flex-1 rounded-2xl border border-line bg-surface p-4">
                                         <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-1">
-                                            Bu hafta
+                                            {msg('Bu hafta')}
                                         </Text>
                                         <Text className="text-ink text-xl font-outfit-bold">
                                             {formatVolume(stats.thisWeek)}
@@ -129,26 +130,26 @@ export default function VolumeScreen() {
                                                     className={`text-xs font-outfit-semibold ${stats.change >= 0 ? 'text-positive' : 'text-negative'}`}
                                                 >
                                                     {stats.change >= 0 ? '+' : ''}
-                                                    {stats.change}% geçen haftaya göre
+                                                    {stats.change}{msg('% geçen haftaya göre')}
                                                 </Text>
                                             </View>
                                         )}
                                     </View>
                                     <View className="flex-1 rounded-2xl border border-line bg-surface p-4">
                                         <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-1">
-                                            En yüksek hafta
+                                            {msg('En yüksek hafta')}
                                         </Text>
                                         <Text className="text-ink text-xl font-outfit-bold">
                                             {formatVolume(stats.bestWeek)}
                                             <Text className="text-muted text-sm font-outfit"> {label}</Text>
                                         </Text>
-                                        <Text className="text-muted text-xs mt-1">Son 8 hafta</Text>
+                                        <Text className="text-muted text-xs mt-1">{msg('Son 8 hafta')}</Text>
                                     </View>
                                 </View>
                                 <View className="flex-row gap-3">
                                     <View className="flex-1 rounded-2xl border border-line bg-surface p-4">
                                         <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-1">
-                                            8 hafta toplamı
+                                            {msg('8 hafta toplamı')}
                                         </Text>
                                         <Text className="text-ink text-xl font-outfit-bold">
                                             {formatVolume(stats.total8w)}
@@ -157,13 +158,13 @@ export default function VolumeScreen() {
                                     </View>
                                     <View className="flex-1 rounded-2xl border border-line bg-surface p-4">
                                         <Text className="text-muted text-xs font-outfit-semibold uppercase tracking-wider mb-1">
-                                            Aktif hafta ort.
+                                            {msg('Aktif hafta ort.')}
                                         </Text>
                                         <Text className="text-ink text-xl font-outfit-bold">
                                             {formatVolume(stats.avg)}
                                             <Text className="text-muted text-sm font-outfit"> {label}</Text>
                                         </Text>
-                                        <Text className="text-muted text-xs mt-1">Active weeks only</Text>
+                                        <Text className="text-muted text-xs mt-1">{msg('Yalnızca aktif haftalar')}</Text>
                                     </View>
                                 </View>
                             </>

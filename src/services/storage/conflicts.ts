@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import { applyCatalog } from '../api/exerciseApi';
 import { randomUUID } from 'expo-crypto';
 import db, { owner } from './database';
@@ -26,16 +27,16 @@ export function listConflicts(): Conflict[] {
 }
 
 export function resolveConflict(row: Conflict, action: Resolution) {
-    if (row.account !== owner) throw Error('Oturum değişti.');
+    if (row.account !== owner) throw Error(msg('Oturum değişti.'));
     const { kind, localId } = row;
     db.withTransactionSync(() => {
         const current = listConflicts().find((c) => c.kind === kind && c.localId === localId);
         if (!current || current.sequence !== row.sequence || current.remote !== row.remote)
-            throw Error('Kayıt değişti. Yeniden karşılaştır.');
+            throw Error(msg('Kayıt değişti. Yeniden karşılaştır.'));
         const local = JSON.parse(row.payload);
         const remote = JSON.parse(row.remote);
-        if (action === 'copy' && (kind !== 'template' || !local)) throw Error('Kopyalanabilecek bir plan yok.');
-        if (action === 'local' && !remote) throw Error('Silinen planı yeni kopya olarak kaydet.');
+        if (action === 'copy' && (kind !== 'template' || !local)) throw Error(msg('Kopyalanabilecek bir plan yok.'));
+        if (action === 'local' && !remote) throw Error(msg('Silinen planı yeni kopya olarak kaydet.'));
         db.runSync('DELETE FROM pending WHERE kind=? AND localId=?', kind, localId);
         db.runSync('DELETE FROM conflicts WHERE kind=? AND localId=?', kind, localId);
         if (action === 'local') {
@@ -57,7 +58,7 @@ export function resolveConflict(row: Conflict, action: Resolution) {
             const copy: WorkoutTemplate = {
                 ...local,
                 id: randomUUID(),
-                name: local.name.slice(0, 80) + ' · Cihaz kopyası',
+                name: local.name.slice(0, 80) + ' ' + msg('· Cihaz kopyası'),
                 createdAt: now,
                 updatedAt: now,
                 exercises: local.exercises.map((ex: unknown) => ({ ...(ex as object), id: randomUUID() })),

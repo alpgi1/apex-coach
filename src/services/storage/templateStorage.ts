@@ -1,3 +1,4 @@
+import { msg } from '../../i18n/language';
 import * as Crypto from 'expo-crypto';
 import { MuscleGroup } from '../../types/exercise.types';
 import { RPEScale, TemplateExercise, WorkoutTemplate } from '../../types/workout.types';
@@ -71,7 +72,7 @@ export function insertTemplate(template: WorkoutTemplate) {
                 e.targetSets >= 1,
         )
     )
-        throw new Error('Plan hedeflerini kontrol et.');
+        throw new Error(msg('Plan hedeflerini kontrol et.'));
     db.runSync(
         `INSERT INTO workout_templates (id, name, description, primaryMuscleGroups, createdAt, updatedAt)
          VALUES (?, ?, ?, ?, ?, ?)`,
@@ -146,7 +147,7 @@ function assertCurrent(id: string, initial?: string) {
         'SELECT updatedAt FROM workout_templates WHERE id=?',
         id,
     );
-    if (initial && current?.updatedAt !== initial) throw Error('Plan değişti · Son sürümü açarak tekrar dene.');
+    if (initial && current?.updatedAt !== initial) throw Error(msg('Plan değişti · Son sürümü açarak tekrar dene.'));
 }
 export async function deleteTemplate(id: string, initial?: string) {
     db.withTransactionSync(() => {
